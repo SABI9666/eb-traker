@@ -3311,6 +3311,114 @@ body.modal-open {
     max-height: calc(90vh - 200px);
 }
 
+/* Add New Proposal modal: project types laid out horizontally, no scrolling */
+.proposal-type-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+}
+.form-group .proposal-type-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0.45rem 0.85rem;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    font-weight: 500;
+    font-size: 0.92rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.2s, background 0.2s;
+}
+.proposal-type-chip input { margin: 0; width: 16px; height: 16px; }
+.proposal-type-chip:hover { border-color: var(--primary-blue); }
+.proposal-type-chip:has(input:checked) {
+    border-color: var(--primary-blue);
+    background: #eff6ff;
+}
+
+/* Estimation & Pricing modal: padding, section spacing, aligned rows */
+#estimationForm {
+    padding: 1.5rem 2rem 2rem;
+}
+#estimationForm .form-section {
+    margin-bottom: 1.75rem;
+}
+#estimationForm .form-section h4 {
+    margin: 0 0 0.9rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 2px solid #e5e7eb;
+    font-size: 1rem;
+    color: var(--text-dark);
+}
+#estimationForm .est-grid {
+    display: grid;
+    gap: 1rem 1.25rem;
+    margin-bottom: 1rem;
+}
+#estimationForm .est-grid-2 { grid-template-columns: repeat(2, 1fr); }
+#estimationForm .est-grid-3 { grid-template-columns: repeat(3, 1fr); }
+#estimationForm .est-grid .form-group { margin-bottom: 0; }
+#estimationForm .est-tonnage-row {
+    display: flex;
+    gap: 1.25rem;
+    align-items: flex-end;
+    margin-bottom: 1rem;
+}
+#estimationForm .est-tonnage-row .form-group { flex: 1; margin-bottom: 0; }
+#estimationForm .est-tonnage-row .est-check {
+    display: flex;
+    align-items: center;
+    min-height: 3.1rem;
+}
+#estimationForm .est-tonnage-row .est-check label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    cursor: pointer;
+}
+#estimationForm .service-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.6rem 0.9rem;
+}
+#estimationForm .service-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.65rem 0.9rem;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.92rem;
+    transition: border-color 0.2s, background 0.2s;
+}
+#estimationForm .service-item input { margin: 0; width: 18px; height: 18px; flex-shrink: 0; }
+#estimationForm .service-item:hover { border-color: var(--primary-blue); }
+#estimationForm .service-item.checked,
+#estimationForm .service-item:has(input:checked) {
+    border-color: var(--primary-blue);
+    background: #eff6ff;
+}
+#estimationForm textarea { font-family: inherit; }
+#estimationForm .upload-area {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+#estimationForm .upload-area:hover { background: #f9fafb; }
+#estimationForm .upload-area p { margin: 0.25rem 0 0; color: #4b5563; }
+@media (max-width: 700px) {
+    #estimationForm { padding: 1rem; }
+    #estimationForm .est-grid-2,
+    #estimationForm .est-grid-3 { grid-template-columns: 1fr; }
+    #estimationForm .est-tonnage-row { flex-direction: column; align-items: stretch; }
+}
+
 .modal-body::-webkit-scrollbar {
     width: 8px;
 }

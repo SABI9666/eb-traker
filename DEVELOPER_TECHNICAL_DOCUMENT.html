@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EB Tracker - Developer Technical Document</title>
+  <style>
+    :root {
+      --navy: #172333;
+      --blue: #1f4257;
+      --cyan: #0891b2;
+      --cyan-light: #ecfeff;
+      --green: #166534;
+      --amber: #c2410c;
+      --red: #b91c1c;
+      --ink: #172033;
+      --muted: #64748b;
+      --line: #dbe4ee;
+      --soft: #f8fafc;
+      --paper: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+      background: #eef2f6;
+      line-height: 1.55;
+    }
+    a { color: #0e7490; }
+    code {
+      background: #eef2f6;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 0.08rem 0.32rem;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.88em;
+    }
+    pre {
+      overflow: auto;
+      background: #101827;
+      color: #dbeafe;
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      line-height: 1.45;
+    }
+    pre code { background: transparent; border: 0; color: inherit; padding: 0; }
+    .layout {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1120px);
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--navy);
+      color: white;
+      padding: 1.5rem 1.25rem;
+    }
+    .sidebar h2 {
+      color: white;
+      margin: 0 0 0.35rem;
+      font-size: 1.05rem;
+    }
+    .sidebar p { margin: 0 0 1.2rem; color: #b6c4d3; font-size: 0.78rem; }
+    .sidebar nav { display: grid; gap: 0.15rem; }
+    .sidebar a {
+      color: #dbeafe;
+      text-decoration: none;
+      padding: 0.38rem 0.5rem;
+      border-radius: 7px;
+      font-size: 0.76rem;
+    }
+    .sidebar a:hover { background: rgba(255,255,255,.09); }
+    main {
+      background: var(--paper);
+      min-height: 100vh;
+      padding: 2.5rem 3.5rem 5rem;
+    }
+    .cover {
+      position: relative;
+      overflow: hidden;
+      border-radius: 20px;
+      background: linear-gradient(135deg, var(--navy), var(--blue));
+      color: white;
+      padding: 2.2rem 2.4rem;
+      margin-bottom: 2rem;
+    }
+    .cover::after {
+      content: "";
+      position: absolute;
+      width: 260px;
+      height: 260px;
+      right: -100px;
+      bottom: -150px;
+      border: 34px solid rgba(34,211,238,.12);
+      border-radius: 50%;
+    }
+    .eyebrow {
+      display: inline-block;
+      border: 1px solid rgba(251,191,36,.55);
+      background: rgba(245,158,11,.12);
+      color: #fbbf24;
+      border-radius: 999px;
+      padding: 0.25rem 0.65rem;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+    .cover h1 { margin: 0.55rem 0 0.35rem; color: white; font-size: 2.15rem; }
+    .cover p { margin: 0; color: #cbd5e1; max-width: 760px; }
+    h1, h2, h3, h4 { line-height: 1.25; }
+    h2 {
+      margin: 2.2rem 0 0.85rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--line);
+      color: #16243a;
+    }
+    h3 { margin: 1.45rem 0 0.55rem; color: #244158; }
+    h4 { margin: 1rem 0 0.35rem; }
+    section { scroll-margin-top: 1.25rem; }
+    .meta-grid, .kpi-grid, .role-grid, .two-grid, .three-grid {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0.8rem 0 1.2rem;
+    }
+    .meta-grid { grid-template-columns: repeat(3, 1fr); }
+    .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    .role-grid { grid-template-columns: repeat(3, 1fr); }
+    .two-grid { grid-template-columns: repeat(2, 1fr); }
+    .three-grid { grid-template-columns: repeat(3, 1fr); }
+    .card {
+      border: 1px solid var(--line);
+      background: var(--soft);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+    }
+    .card strong { display: block; color: #334155; }
+    .card span { color: var(--muted); font-size: 0.78rem; }
+    .tag {
+      display: inline-block;
+      border-radius: 999px;
+      background: #dff7fb;
+      color: #0e7490;
+      padding: 0.18rem 0.48rem;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }
+    .tag.green { background: #dcfce7; color: var(--green); }
+    .tag.amber { background: #ffedd5; color: var(--amber); }
+    .tag.red { background: #fee2e2; color: var(--red); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.75rem 0 1.25rem;
+      font-size: 0.82rem;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 0.58rem 0.68rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--soft); color: #475569; }
+    tr:nth-child(even) td { background: #fcfdff; }
+    .diagram {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fbfdff;
+      padding: 1rem;
+      margin: 1rem 0 1.35rem;
+      overflow-x: auto;
+    }
+    .diagram svg { min-width: 760px; width: 100%; height: auto; display: block; }
+    .flow {
+      display: flex;
+      align-items: stretch;
+      gap: 0.55rem;
+      min-width: 900px;
+    }
+    .flow-box {
+      flex: 1;
+      min-width: 118px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: white;
+      padding: 0.7rem;
+      text-align: center;
+      font-size: 0.76rem;
+      font-weight: 750;
+    }
+    .flow-box small { display: block; color: var(--muted); font-weight: 500; margin-top: 0.25rem; }
+    .arrow {
+      display: grid;
+      place-items: center;
+      color: #94a3b8;
+      font-size: 1.2rem;
+      flex: 0 0 18px;
+    }
+    .note {
+      border-left: 4px solid #22d3ee;
+      background: #ecfeff;
+      color: #155e75;
+      border-radius: 8px;
+      padding: 0.72rem 0.9rem;
+      margin: 0.75rem 0;
+      font-size: 0.82rem;
+    }
+    .warning {
+      border-left-color: #f59e0b;
+      background: #fff7ed;
+      color: #9a3412;
+    }
+    .endpoint {
+      display: grid;
+      grid-template-columns: 84px 1fr;
+      gap: 0.6rem;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 0.52rem 0.65rem;
+      margin-bottom: 0.45rem;
+      background: white;
+      font-size: 0.8rem;
+    }
+    .method {
+      text-align: center;
+      border-radius: 6px;
+      background: #172333;
+      color: white;
+      padding: 0.28rem;
+      font-weight: 800;
+      font-size: 0.68rem;
+    }
+    .method.post { background: #047857; }
+    .method.put { background: #1d4ed8; }
+    .method.delete { background: #b91c1c; }
+    .footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; }
+      .sidebar nav { grid-template-columns: repeat(2, 1fr); }
+      main { padding: 1.5rem 1.2rem 4rem; }
+    }
+    @media (max-width: 650px) {
+      .meta-grid, .kpi-grid, .role-grid, .two-grid, .three-grid { grid-template-columns: 1fr; }
+      .sidebar nav { grid-template-columns: 1fr; }
+      .cover h1 { font-size: 1.55rem; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: white; }
+      .layout { display: block; max-width: none; }
+      .sidebar { display: none; }
+      main { padding: 0; }
+      .cover { border-radius: 10px; break-after: avoid; }
+      section, .diagram, .card, table { break-inside: avoid; }
+      h2 { break-after: avoid; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>EB Tracker</h2>
+      <p>Developer Technical Document</p>
+      <nav>
+        <a href="#purpose">1. Purpose</a>
+        <a href="#architecture">2. Architecture</a>
+        <a href="#modules">3. Main modules</a>
+        <a href="#auth">4. Authentication</a>
+        <a href="#project-api">5. Project API</a>
+        <a href="#project-model">6. Project data model</a>
+        <a href="#purchase-api">7. Purchase API</a>
+        <a href="#purchase-model">8. Purchase data model</a>
+        <a href="#workflows">9. Approval workflows</a>
+        <a href="#ui-state">10. UI and state</a>
+        <a href="#schedule">11. Schedule calculation</a>
+        <a href="#exports">12. CSV and print</a>
+        <a href="#integration">13. Integration points</a>
+        <a href="#errors">14. Error handling</a>
+        <a href="#testing">15. Testing</a>
+        <a href="#deployment">16. Deployment and local dev</a>
+        <a href="#guidelines">17. Development guidelines</a>
+        <a href="#constraints">18. Constraints</a>
+        <a href="#security">19. Security checklist</a>
+      </nav>
+    </aside>
+
+    <main>
+      <header class="cover">
+        <span class="eyebrow">Technical Specification · Procurement</span>
+        <h1>EB Tracker - Developer Technical Document</h1>
+        <p>Architecture and implementation reference for Purchase Projects, Purchase Management, role-based navigation, approvals, reports, and project site logs.</p>
+      </header>
+
+      <section id="purpose">
+        <h2>1. Purpose</h2>
+        <p>EB Tracker is a browser-based EPCM operations portal for sales, estimation, project delivery, procurement, human resources, finance, administration, and management reporting.</p>
+        <div class="meta-grid">
+          <div class="card"><strong>Runtime</strong><span>Static browser SPA</span></div>
+          <div class="card"><strong>Backend</strong><span>Firebase Authentication + REST API</span></div>
+          <div class="card"><strong>Primary modules</strong><span>Purchase Projects and Purchase Management</span></div>
+        </div>
+        <h3>Primary implementation files</h3>
+        <table>
+          <thead><tr><th>File</th><th>Responsibility</th></tr></thead>
+          <tbody>
+            <tr><td><code>public/purchase-projects-patch.js</code></td><td>Project register, project detail, site logs, project report, purchase report</td></tr>
+            <tr><td><code>public/purchase-management-patch.js</code></td><td>Purchase requests, procurement stages, documents, approvals</td></tr>
+            <tr><td><code>public/purchase-portal-navigation.js</code></td><td>Dedicated purchase-user navigation and isolated portal behavior</td></tr>
+            <tr><td><code>public/index.html</code></td><td>Application shell and script loading order</td></tr>
+            <tr><td><code>test/purchase-projects.cjs</code></td><td>Playwright fixture-based project workflow tests</td></tr>
+            <tr><td><code>test/purchase-workflow.cjs</code></td><td>jsdom purchase approval and document tests</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="architecture">
+        <h2>2. Runtime and Architecture</h2>
+        <h3>2.1 Runtime model</h3>
+        <ul>
+          <li>The application is a static single-page application with no component framework or build step.</li>
+          <li>JavaScript patches are independent IIFE scripts.</li>
+          <li>Firebase Authentication supplies the current user and ID token.</li>
+          <li>REST APIs provide operational data.</li>
+          <li>Module state is retained in closure variables; there is no Redux or Pinia-style store.</li>
+          <li><code>mainContent</code> is the common mounting element.</li>
+        </ul>
+
+        <h3>2.2 High-level architecture</h3>
+        <div class="diagram">
+          <svg viewBox="0 0 980 390" role="img" aria-label="EB Tracker browser, authentication, purchase modules, and REST backend architecture">
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L9,3 z" fill="#94a3b8"/>
+              </marker>
+              <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="5" stdDeviation="5" flood-opacity=".12"/>
+              </filter>
+            </defs>
+            <rect x="20" y="35" width="210" height="310" rx="18" fill="#172333" stroke="#172333"/>
+            <text x="125" y="68" text-anchor="middle" fill="#fff" font-size="17" font-weight="700">Browser SPA</text>
+            <rect x="45" y="94" width="160" height="48" rx="9" fill="#26374b"/><text x="125" y="123" text-anchor="middle" fill="#fff" font-size="13">index.html</text>
+            <rect x="45" y="152" width="160" height="48" rx="9" fill="#26374b"/><text x="125" y="181" text-anchor="middle" fill="#fff" font-size="13">Project Patch</text>
+            <rect x="45" y="210" width="160" height="48" rx="9" fill="#26374b"/><text x="125" y="239" text-anchor="middle" fill="#fff" font-size="13">Management Patch</text>
+            <rect x="45" y="268" width="160" height="48" rx="9" fill="#26374b"/><text x="125" y="297" text-anchor="middle" fill="#fff" font-size="13">Navigation Patch</text>
+
+            <rect x="330" y="35" width="220" height="310" rx="18" fill="#fff" stroke="#dbe4ee" filter="url(#shadow)"/>
+            <text x="440" y="68" text-anchor="middle" fill="#172033" font-size="17" font-weight="700">Firebase</text>
+            <rect x="365" y="110" width="150" height="62" rx="10" fill="#fff7ed" stroke="#fed7aa"/>
+            <text x="440" y="136" text-anchor="middle" fill="#9a3412" font-size="13" font-weight="700">Firebase Auth</text>
+            <text x="440" y="156" text-anchor="middle" fill="#64748b" font-size="11">Current user / ID token</text>
+            <rect x="365" y="204" width="150" height="62" rx="10" fill="#ecfeff" stroke="#bae6fd"/>
+            <text x="440" y="230" text-anchor="middle" fill="#155e75" font-size="13" font-weight="700">Role context</text>
+            <text x="440" y="250" text-anchor="middle" fill="#64748b" font-size="11">purchase / COO / Director</text>
+
+            <rect x="650" y="35" width="310" height="310" rx="18" fill="#fff" stroke="#dbe4ee" filter="url(#shadow)"/>
+            <text x="805" y="68" text-anchor="middle" fill="#172033" font-size="17" font-weight="700">Backend REST API</text>
+            <rect x="680" y="105" width="250" height="54" rx="10" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="805" y="128" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">/api/purchase-projects</text>
+            <text x="805" y="147" text-anchor="middle" fill="#64748b" font-size="10">Projects, logs, decisions</text>
+            <rect x="680" y="174" width="250" height="54" rx="10" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="805" y="197" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">/api/purchases</text>
+            <text x="805" y="216" text-anchor="middle" fill="#64748b" font-size="10">Requests, stages, documents</text>
+            <rect x="680" y="243" width="250" height="54" rx="10" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="805" y="266" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">Authorization + persistence</text>
+            <text x="805" y="285" text-anchor="middle" fill="#64748b" font-size="10">Server-authoritative policy</text>
+
+            <line x1="230" y1="176" x2="330" y2="176" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+            <text x="280" y="163" text-anchor="middle" fill="#64748b" font-size="10">auth</text>
+            <line x1="550" y1="176" x2="650" y2="176" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+            <text x="600" y="163" text-anchor="middle" fill="#64748b" font-size="10">Bearer token</text>
+          </svg>
+        </div>
+
+        <h3>2.2 Script loading order</h3>
+        <pre><code>&lt;script src="/purchase-management-patch.js?v=purchase-projects-v3"&gt;&lt;/script&gt;
+&lt;script src="/purchase-projects-patch.js?v=4"&gt;&lt;/script&gt;
+&lt;script src="/purchase-portal-navigation.js?v=purchase-nav-v6"&gt;&lt;/script&gt;</code></pre>
+        <ol>
+          <li>Management patch registers <code>window.showPurchaseManagement()</code>.</li>
+          <li>Project patch registers project, detail, and report functions.</li>
+          <li>Navigation patch installs role-specific navigation behavior.</li>
+          <li>General application scripts add menu and session integration.</li>
+        </ol>
+
+        <h3>2.3 Shared backend</h3>
+        <pre><code>https://west-epcm-backend-854824137821.us-central1.run.app</code></pre>
+        <p>The base URL can be overridden with <code>window.API_BASE_URL</code>, <code>window.apiBaseUrl</code>, or <code>window.API_BASE</code>. Purchase modules call <code>/api/purchase-projects</code> and <code>/api/purchases</code>.</p>
+        <div class="note warning">The frontend fallback is a convenience only. Production configuration and authorization must be enforced by the backend.</div>
+      </section>
+
+      <section id="modules">
+        <h2>3. Main Modules</h2>
+        <div class="three-grid">
+          <div class="card"><strong>Purchase Projects</strong><span>Projects, approvals, logs, cost and schedule reporting</span></div>
+          <div class="card"><strong>Purchase Management</strong><span>Requests, stages, documents and change approvals</span></div>
+          <div class="card"><strong>Purchase Navigation</strong><span>Dedicated purchase-user routing and menu isolation</span></div>
+        </div>
+
+        <h3>3.1 Public entry points</h3>
+        <pre><code>window.showPurchaseProjects()
+window.showPurchaseReport()
+window.loadPurchaseProjectOptions()
+window.showPurchaseManagement()
+window.openPurchaseRequest(id, mode, preset)</code></pre>
+
+        <h3>3.2 Module responsibility map</h3>
+        <div class="diagram">
+          <div class="flow">
+            <div class="flow-box">Project Register<small>List / filter / export</small></div><div class="arrow">→</div>
+            <div class="flow-box">Project Detail<small>KPI / tabs / logs</small></div><div class="arrow">→</div>
+            <div class="flow-box">Site Log<small>Material / manpower / machinery</small></div><div class="arrow">→</div>
+            <div class="flow-box">Cost Report<small>Daily / category / balance</small></div>
+          </div>
+          <div class="flow" style="margin-top:.65rem">
+            <div class="flow-box">Purchase Request<small>Project-linked requirement</small></div><div class="arrow">→</div>
+            <div class="flow-box">Management Review<small>Document / edit / delete</small></div><div class="arrow">→</div>
+            <div class="flow-box">Procurement Process<small>RFQ to closed</small></div><div class="arrow">→</div>
+            <div class="flow-box">Purchase Report<small>Stage / project / vendor</small></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="auth">
+        <h2>4. Authentication and Authorization</h2>
+        <h3>4.1 Request authentication</h3>
+        <pre><code>const user = firebase.auth().currentUser;
+const token = await user.getIdToken();
+
+headers: {
+  Authorization: "Bearer " + token,
+  "Content-Type": "application/json"
+}</code></pre>
+
+        <h3>4.2 Roles</h3>
+        <table>
+          <thead><tr><th>Role</th><th>Identified users / account rule</th><th>Permissions and visible access</th></tr></thead>
+          <tbody>
+            <tr><td><code>sales_monitor</code></td><td><code>sales.edanbrook@outlook.com</code></td><td>Isolated read-only Sales Analysis Report.</td></tr>
+            <tr><td><code>purchase</code></td><td><code>anwar@edanbrook.in</code>, <code>anwar1@edanbrook.in</code></td><td>Isolated Purchase workspace: projects, site logs, purchase requests, edits, deletions and document uploads. Mutations require COO/Director approval.</td></tr>
+            <tr><td><code>estimator</code></td><td><code>estimator@edanbrook.com</code>, <code>max@edanbrook.com</code></td><td>Estimation workflow and reports.</td></tr>
+            <tr><td><code>coo</code></td><td><code>coo@edanbrook.com</code>, <code>coo2@edanbrook.com</code></td><td>Management hub, approvals, executive monitoring, time requests, variations, Tekla reports, accounts/PO/GST/petty-cash views, design approvals and document-control reports.</td></tr>
+            <tr><td><code>director</code></td><td><code>director@edanbrook.com</code>, <code>ajit@edanbrook.com</code></td><td>COO-level management access plus Director settings, allocation requests and additional allocation/deletion controls.</td></tr>
+            <tr><td><code>design_lead</code></td><td><code>muruganantham.tech@edanbrook.in</code>, <code>kathar.tech@edanbrook.in</code>, <code>aravindhan.tech@edanbrook.in</code>, <code>sathish.tech@edanbrook.in</code>, <code>rebar.lead@edanbrook.com</code>, <code>rebar.lead1@edanbrook.com</code></td><td>Design Lead Portal and design-lead workflow access.</td></tr>
+            <tr><td><code>designer</code></td><td>Firestore role <code>designer</code>, or email containing <code>.tech@</code> in the fallback path</td><td>My Tasks, My Timesheet, My Analytics and project allocations.</td></tr>
+            <tr><td><code>accounts</code></td><td><code>accounts@edanbrook.com</code>, <code>accounts1@edanbrook.com</code>, <code>finance@edanbrook.com</code></td><td>Payments, subvendors, GST filing, petty cash and P.O. tracker.</td></tr>
+            <tr><td><code>bdm</code></td><td>Firestore role <code>bdm</code> or email pattern for BDM; no fixed email allowlist</td><td>New proposals, proposals, file manager and BDM-owned edit controls. Detailed BDM analytics are limited to COO/Director.</td></tr>
+            <tr><td><code>hr</code></td><td>Firestore role <code>hr</code>, HR email pattern or <code>paul.a@edanbrook.com</code></td><td>HR dashboard, leave approval/reports, screening and HR petty-cash/P.O./IT-procurement views.</td></tr>
+            <tr><td><code>document_controller</code></td><td><code>iva@edanbrook.com</code>, <code>dc@edanbrook.com</code></td><td>Document Controller dashboard and file tracker.</td></tr>
+            <tr><td><code>it</code></td><td><code>ithelpdesk@edanbrook.com</code>, <code>ithelpdesk1@edanbrook.com</code></td><td>IT dashboard and petty-cash access. Other non-IT/non-management users can submit IT requests; COO/Director can view IT Department reports.</td></tr>
+          </tbody>
+        </table>
+        <p><strong>Additional restrictions:</strong> leave approval is also available to the named team-lead email list; COO/Director receive design approvals and document-control analytics; only Director receives allocation requests and Director settings; <code>sabin@edanbrook.com</code> receives Settings by email; leave requests are hidden from HR and management roles.</p>
+        <div class="note"><strong>Important:</strong> Frontend role checks improve usability but are not security boundaries. The backend must enforce every role and resource authorization rule.</div>
+
+        <h3>4.3 Purchase portal routing</h3>
+        <p><code>purchase-portal-navigation.js</code> recognizes specific purchase-user email addresses and enables an isolated portal. A MutationObserver returns the user to the purchase screen if an unrelated dashboard attempt renders. This email check is routing behavior only and must not be used as authorization.</p>
+      </section>
+
+      <section id="project-api">
+        <h2>5. Purchase Projects API Contract</h2>
+        <h3>5.1 Endpoints</h3>
+        <div class="endpoint"><span class="method">GET</span><code>/api/purchase-projects</code></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/purchase-projects</code></div>
+        <div class="endpoint"><span class="method">GET</span><code>/api/purchase-projects/:id</code></div>
+        <div class="endpoint"><span class="method put">PUT</span><code>/api/purchase-projects/:id</code></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/purchase-projects/:id/decision</code></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/purchase-projects/:id/entries</code></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/purchase-projects/:id/entries/:entryId/delete</code></div>
+
+        <h3>5.2 Collection response</h3>
+        <pre><code>{
+  success: true,
+  role: "purchase",
+  data: [/* project objects */]
+}</code></pre>
+
+        <h3>5.3 Detail response</h3>
+        <pre><code>{
+  success: true,
+  data: {/* project */},
+  entries: [/* material, manpower, machinery entries */],
+  activities: [/* audit history */]
+}</code></pre>
+
+        <h3>5.4 Project decision</h3>
+        <pre><code>{
+  version: 3,
+  decision: "approved",
+  note: "Approved as revised"
+}</code></pre>
+        <p><code>decision</code> accepts <code>approved</code> or <code>rejected</code>. Rejection requires a note in the frontend.</p>
+
+        <h3>5.5 Entry calculations</h3>
+        <table>
+          <thead><tr><th>Type</th><th>Amount formula</th><th>Additional quantity</th></tr></thead>
+          <tbody>
+            <tr><td>Material</td><td><code>quantity × rate</code></td><td>Unit and supplier/reference</td></tr>
+            <tr><td>Manpower</td><td><code>workers × rate</code></td><td><code>man-hours = workers × hours</code></td></tr>
+            <tr><td>Machinery</td><td><code>units × hours × rate</code></td><td><code>machine-hours = units × hours</code></td></tr>
+          </tbody>
+        </table>
+
+        <h3>5.6 Soft deletion</h3>
+        <pre><code>{ reason: "Wrong project" }</code></pre>
+        <p>An entry remains in history with <code>deletedAt</code> and <code>deleteReason</code>, but is excluded from totals and calculations.</p>
+      </section>
+
+      <section id="project-model">
+        <h2>6. Purchase Project Data Model</h2>
+        <table>
+          <thead><tr><th>Field</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>Stable project identifier</td></tr>
+            <tr><td><code>projectNumber</code></td><td>Human-readable unique project number</td></tr>
+            <tr><td><code>name</code></td><td>Project name</td></tr>
+            <tr><td><code>client</code></td><td>Client name</td></tr>
+            <tr><td><code>location</code></td><td>Site or project location</td></tr>
+            <tr><td><code>projectValue</code></td><td>Current contract or PO value</td></tr>
+            <tr><td><code>currency</code></td><td>Contract currency</td></tr>
+            <tr><td><code>awardDate</code></td><td>Award or PO date</td></tr>
+            <tr><td><code>startDate</code></td><td>Planned start date</td></tr>
+            <tr><td><code>endDate</code></td><td>Planned completion date</td></tr>
+            <tr><td><code>actualCompletion</code></td><td>Actual completion date</td></tr>
+            <tr><td><code>status</code></td><td><code>active</code>, <code>on_hold</code>, <code>completed</code>, or <code>cancelled</code></td></tr>
+            <tr><td><code>manager</code></td><td>Project manager or site in-charge</td></tr>
+            <tr><td><code>poNumber</code></td><td>Client PO/work-order number</td></tr>
+            <tr><td><code>includeInSales</code></td><td>Include project value in sales reporting</td></tr>
+            <tr><td><code>initialSales</code></td><td>First approved sales value and approval metadata</td></tr>
+            <tr><td><code>approval</code></td><td>Approval state and decision metadata</td></tr>
+            <tr><td><code>version</code></td><td>Optimistic concurrency version</td></tr>
+          </tbody>
+        </table>
+        <div class="note">The initial sales value is fixed on first approval and is not changed by later project edits.</div>
+
+        <h3>6.1 Normalized totals</h3>
+        <pre><code>{
+  material: 0,
+  manpower: 0,
+  machinery: 0,
+  manDays: 0,
+  manHours: 0,
+  machineHours: 0,
+  entries: 0
+}</code></pre>
+        <p>Frontend cost to date is <code>material + manpower + machinery</code>.</p>
+      </section>
+
+      <section id="purchase-api">
+        <h2>7. Purchase API Contract</h2>
+        <h3>7.1 Collection and pagination</h3>
+        <div class="endpoint"><span class="method">GET</span><code>/api/purchases</code></div>
+        <div class="endpoint"><span class="method">GET</span><code>/api/purchases?after=&lt;cursor&gt;</code></div>
+        <p>The frontend follows <code>result.next</code> until all pages are loaded.</p>
+
+        <h3>7.2 Mutations</h3>
+        <table>
+          <thead><tr><th>Operation</th><th>Endpoint</th></tr></thead>
+          <tbody>
+            <tr><td>Create purchase</td><td><code>POST /api/purchases</code></td></tr>
+            <tr><td>Edit/stage purchase</td><td><code>PUT /api/purchases/:id</code></td></tr>
+            <tr><td>Approve/reject</td><td><code>POST /api/purchases/:id/decision</code></td></tr>
+            <tr><td>Request deletion</td><td><code>POST /api/purchases/:id/delete-request</code></td></tr>
+            <tr><td>Withdraw pending change</td><td><code>POST /api/purchases/:id/withdraw</code></td></tr>
+            <tr><td>Upload document</td><td><code>POST /api/purchases/:id/documents</code></td></tr>
+            <tr><td>Download document</td><td><code>GET /api/purchases/:id/documents/:documentId</code></td></tr>
+            <tr><td>Remove document</td><td><code>DELETE /api/purchases/:id/documents/:documentId</code></td></tr>
+          </tbody>
+        </table>
+        <p>Document requests use <code>FormData</code>, not JSON.</p>
+
+        <h3>7.3 Procurement stage flow</h3>
+        <div class="diagram">
+          <div class="flow">
+            <div class="flow-box"><span class="tag">RFQ</span><small>Requirement</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag">Quote</span><small>Vendor prices</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag">Compare</span><small>Commercial review</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag amber">Approval</span><small>COO / Director</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag">PO</span><small>Order issued</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag">Delivery</span><small>Goods received</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag">Match</span><small>Invoice match</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag">Payment</span><small>External payment</small></div><div class="arrow">→</div>
+            <div class="flow-box"><span class="tag green">Closed</span><small>Complete</small></div>
+          </div>
+        </div>
+
+        <h3>7.4 Approval states</h3>
+        <p><span class="tag">draft</span> <span class="tag amber">pending</span> <span class="tag green">approved</span> <span class="tag red">rejected</span></p>
+        <p>Edits, deletions, and document uploads are represented as pending changes rather than replacing approved values immediately.</p>
+      </section>
+
+      <section id="purchase-model">
+        <h2>8. Purchase Request Data Model</h2>
+        <table>
+          <thead><tr><th>Field</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>Stable purchase identifier</td></tr>
+            <tr><td><code>reference</code></td><td>Human-readable PO/RFQ reference</td></tr>
+            <tr><td><code>projectNumber</code></td><td>Linked approved project number</td></tr>
+            <tr><td><code>project</code></td><td>Project display name</td></tr>
+            <tr><td><code>item</code></td><td>Requested item or scope</td></tr>
+            <tr><td><code>qty</code></td><td>Quantity text</td></tr>
+            <tr><td><code>vendor</code></td><td>Selected vendor</td></tr>
+            <tr><td><code>currency</code></td><td>Purchase currency</td></tr>
+            <tr><td><code>amount</code></td><td>Purchase value</td></tr>
+            <tr><td><code>stage</code></td><td>Current procurement stage</td></tr>
+            <tr><td><code>approval.status</code></td><td><code>draft</code>, <code>pending</code>, <code>approved</code>, or <code>rejected</code></td></tr>
+            <tr><td><code>pendingChange</code></td><td>Proposed edit, delete, or document operation</td></tr>
+            <tr><td><code>requiredBy</code></td><td>Required-by date</td></tr>
+            <tr><td><code>priority</code></td><td><code>normal</code> or <code>urgent</code></td></tr>
+            <tr><td><code>paymentReference</code></td><td>External payment reference</td></tr>
+            <tr><td><code>documents</code></td><td>Quotation, PO, invoice, or receipt metadata</td></tr>
+            <tr><td><code>activities</code></td><td>Decision and process history</td></tr>
+            <tr><td><code>version</code></td><td>Optimistic concurrency version</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="workflows">
+        <h2>9. Approval Workflows</h2>
+
+        <h3>9.1 Project creation and approval</h3>
+        <div class="diagram">
+          <svg viewBox="0 0 980 250" role="img" aria-label="Project creation and approval workflow">
+            <defs><marker id="a2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#94a3b8"/></marker></defs>
+            <rect x="20" y="70" width="150" height="90" rx="12" fill="#ecfeff" stroke="#22d3ee"/>
+            <text x="95" y="107" text-anchor="middle" fill="#155e75" font-size="14" font-weight="700">Purchase</text>
+            <text x="95" y="130" text-anchor="middle" fill="#64748b" font-size="11">Creates project</text>
+            <line x1="170" y1="115" x2="230" y2="115" stroke="#94a3b8" stroke-width="2" marker-end="url(#a2)"/>
+            <rect x="230" y="70" width="150" height="90" rx="12" fill="#fff7ed" stroke="#fdba74"/>
+            <text x="305" y="107" text-anchor="middle" fill="#9a3412" font-size="14" font-weight="700">Pending</text>
+            <text x="305" y="130" text-anchor="middle" fill="#64748b" font-size="11">Approval required</text>
+            <line x1="380" y1="115" x2="440" y2="115" stroke="#94a3b8" stroke-width="2" marker-end="url(#a2)"/>
+            <rect x="440" y="70" width="150" height="90" rx="12" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="515" y="107" text-anchor="middle" fill="#334155" font-size="14" font-weight="700">COO / Director</text>
+            <text x="515" y="130" text-anchor="middle" fill="#64748b" font-size="11">Approve or reject</text>
+            <line x1="590" y1="115" x2="650" y2="115" stroke="#94a3b8" stroke-width="2" marker-end="url(#a2)"/>
+            <rect x="650" y="25" width="150" height="90" rx="12" fill="#dcfce7" stroke="#86efac"/>
+            <text x="725" y="62" text-anchor="middle" fill="#166534" font-size="14" font-weight="700">Approved</text>
+            <text x="725" y="85" text-anchor="middle" fill="#64748b" font-size="10">Initial sales fixed</text>
+            <line x1="590" y1="115" x2="650" y2="180" stroke="#94a3b8" stroke-width="2" marker-end="url(#a2)"/>
+            <rect x="650" y="135" width="150" height="90" rx="12" fill="#fee2e2" stroke="#fecaca"/>
+            <text x="725" y="172" text-anchor="middle" fill="#b91c1c" font-size="14" font-weight="700">Rejected</text>
+            <text x="725" y="195" text-anchor="middle" fill="#64748b" font-size="10">Reason recorded</text>
+            <line x1="800" y1="70" x2="860" y2="70" stroke="#94a3b8" stroke-width="2" marker-end="url(#a2)"/>
+            <rect x="860" y="25" width="100" height="90" rx="12" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="910" y="62" text-anchor="middle" fill="#334155" font-size="13" font-weight="700">Project</text>
+            <text x="910" y="85" text-anchor="middle" fill="#64748b" font-size="10">Editable</text>
+          </svg>
+        </div>
+
+        <h3>9.2 Project edit</h3>
+        <ol>
+          <li>Purchase role changes project fields.</li>
+          <li>The frontend sends <code>version</code> for optimistic concurrency.</li>
+          <li>The server records the proposed edit and pending change.</li>
+          <li>Management compares current and proposed values.</li>
+          <li>Approval updates the project; rejection leaves it unchanged.</li>
+        </ol>
+
+        <h3>9.3 Purchase request flow</h3>
+        <div class="diagram">
+          <svg viewBox="0 0 980 230" role="img" aria-label="Purchase request lifecycle">
+            <defs><marker id="a3" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#94a3b8"/></marker></defs>
+            <rect x="20" y="70" width="150" height="90" rx="12" fill="#ecfeff" stroke="#22d3ee"/>
+            <text x="95" y="107" text-anchor="middle" fill="#155e75" font-size="13" font-weight="700">Purchase Role</text>
+            <text x="95" y="130" text-anchor="middle" fill="#64748b" font-size="10">Create / edit / upload</text>
+            <line x1="170" y1="115" x2="230" y2="115" stroke="#94a3b8" stroke-width="2" marker-end="url(#a3)"/>
+            <rect x="230" y="70" width="150" height="90" rx="12" fill="#fff7ed" stroke="#fdba74"/>
+            <text x="305" y="107" text-anchor="middle" fill="#9a3412" font-size="13" font-weight="700">Pending Change</text>
+            <text x="305" y="130" text-anchor="middle" fill="#64748b" font-size="10">Versioned proposal</text>
+            <line x1="380" y1="115" x2="440" y2="115" stroke="#94a3b8" stroke-width="2" marker-end="url(#a3)"/>
+            <rect x="440" y="70" width="150" height="90" rx="12" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="515" y="107" text-anchor="middle" fill="#334155" font-size="13" font-weight="700">Management</text>
+            <text x="515" y="130" text-anchor="middle" fill="#64748b" font-size="10">Review before/after</text>
+            <line x1="590" y1="115" x2="650" y2="115" stroke="#94a3b8" stroke-width="2" marker-end="url(#a3)"/>
+            <rect x="650" y="20" width="150" height="90" rx="12" fill="#dcfce7" stroke="#86efac"/>
+            <text x="725" y="57" text-anchor="middle" fill="#166534" font-size="13" font-weight="700">Approved</text>
+            <text x="725" y="80" text-anchor="middle" fill="#64748b" font-size="10">Applied to active record</text>
+            <line x1="590" y1="115" x2="650" y2="155" stroke="#94a3b8" stroke-width="2" marker-end="url(#a3)"/>
+            <rect x="650" y="125" width="150" height="90" rx="12" fill="#fee2e2" stroke="#fecaca"/>
+            <text x="725" y="162" text-anchor="middle" fill="#b91c1c" font-size="13" font-weight="700">Rejected</text>
+            <text x="725" y="185" text-anchor="middle" fill="#64748b" font-size="10">Existing value retained</text>
+            <line x1="800" y1="65" x2="860" y2="65" stroke="#94a3b8" stroke-width="2" marker-end="url(#a3)"/>
+            <rect x="860" y="20" width="100" height="90" rx="12" fill="#f8fafc" stroke="#dbe4ee"/>
+            <text x="910" y="57" text-anchor="middle" fill="#334155" font-size="13" font-weight="700">Stage</text>
+            <text x="910" y="80" text-anchor="middle" fill="#64748b" font-size="10">RFQ → Closed</text>
+          </svg>
+        </div>
+
+        <h3>9.4 Pending change shape</h3>
+        <pre><code>{
+  kind: "initial | edit | delete | document",
+  data: {/* proposed field values */},
+  stage: "quote",
+  note: "Reason for change",
+  documentType: "quotation",
+  filename: "quote.pdf"
+}</code></pre>
+      </section>
+
+      <section id="ui-state">
+        <h2>10. UI and State</h2>
+        <h3>10.1 Rendering model</h3>
+        <p>Views are generated with HTML template strings and inserted into <code>mainContent</code>. Main project state is retained in closure variables:</p>
+        <pre><code>projects, role, search, statusFilter, generation,
+current, tab, from, to, purchases, listView</code></pre>
+        <p><code>generation</code> prevents a stale API response from overwriting a newer navigation state.</p>
+
+        <h3>10.2 Escaping</h3>
+        <p>The <code>esc()</code> helper escapes <code>&amp; &lt; &gt; " '</code> before dynamic values are appended to <code>innerHTML</code>. Server-controlled values must not be appended without escaping.</p>
+
+        <h3>10.3 Currency and formatting</h3>
+        <ul>
+          <li>Project and purchase values are not converted.</li>
+          <li><code>fmt()</code> uses <code>en-IN</code> formatting with two decimal places.</li>
+          <li><code>qty()</code> uses up to two decimal places.</li>
+          <li><code>money(currency, value)</code> prefixes values with the currency code.</li>
+        </ul>
+
+        <h3>10.4 Date handling</h3>
+        <p>Date-only fields use <code>YYYY-MM-DD</code>. The frontend parses dates with <code>T00:00:00Z</code> for UTC stability and uses browser-local formatting only for timestamps.</p>
+      </section>
+
+      <section id="schedule">
+        <h2>11. Schedule Calculation</h2>
+        <p>Schedule status compares planned dates, actual completion, the current date, and cost consumption.</p>
+        <div class="kpi-grid">
+          <div class="card"><strong>Planned duration</strong><span><code>days(start, end) + 1</code></span></div>
+          <div class="card"><strong>Elapsed duration</strong><span><code>days(start, today) + 1</code></span></div>
+          <div class="card"><strong>Time percent</strong><span><code>elapsed / planned × 100</code></span></div>
+          <div class="card"><strong>Cost percent</strong><span><code>cost / project value × 100</code></span></div>
+        </div>
+        <p>Statuses include Cancelled, Completed on time, Completed late, On hold, Dates not set, Not started, Overdue, On track, and At risk when cost is more than 15 percentage points ahead of elapsed time.</p>
+      </section>
+
+      <section id="exports">
+        <h2>12. CSV and Print Behavior</h2>
+        <h3>12.1 CSV</h3>
+        <ul>
+          <li>UTF-8 BOM for spreadsheet compatibility</li>
+          <li>CRLF row endings</li>
+          <li>Quoted fields with escaped quotes</li>
+          <li>Formula-prefix neutralization for <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, and carriage return</li>
+          <li>Object URL cleanup after download</li>
+        </ul>
+        <h3>12.2 Print/PDF</h3>
+        <p><code>window.print()</code> triggers the browser print dialog. <code>@media print</code> styles hide controls and reveal project content on A4 landscape. Validate print layout in Chromium after UI changes.</p>
+      </section>
+
+      <section id="integration">
+        <h2>13. Integration Points</h2>
+        <pre><code>window.API_BASE_URL
+window.apiBaseUrl
+window.API_BASE
+window.showPurchaseManagement
+window.showPurchaseProjects
+window.showPurchaseReport
+window.openPurchaseRequest
+window.loadPurchaseProjectOptions
+window._hubOpenPhase</code></pre>
+        <p>The project module opens a purchase request through <code>window.openPurchaseRequest(id, mode, preset)</code>. If the Purchase Management script is unavailable, project purchase actions should degrade safely.</p>
+      </section>
+
+      <section id="errors">
+        <h2>14. Error Handling</h2>
+        <pre><code>{
+  success: false,
+  error: "Description"
+}</code></pre>
+        <ul>
+          <li>JSON responses fall back to a service-unavailable message.</li>
+          <li>No Firebase user produces <code>Please sign in again.</code></li>
+          <li>Loading views show a retry button.</li>
+          <li><code>generation</code> ignores stale responses.</li>
+        </ul>
+        <div class="note warning">Avoid success-shaped fallback objects. Surface API failures explicitly and preserve retry behavior.</div>
+      </section>
+
+      <section id="testing">
+        <h2>15. Testing</h2>
+        <h3>15.1 Playwright project tests</h3>
+        <pre><code>node test/purchase-projects.cjs</code></pre>
+        <p>The test verifies project/purchase reports, currencies, approvals, initial sales values, log calculations, soft removal, purchase linking, escaping, mobile layout, and API payload shapes.</p>
+
+        <h3>15.2 Purchase workflow tests</h3>
+        <pre><code>node test/purchase-workflow.cjs</code></pre>
+        <p>The test verifies management decisions, rejection validation, purchase edits, deletion requests, document uploads, and pending-change locks.</p>
+
+        <h3>15.3 Custom Chromium</h3>
+        <pre><code>$env:CHROMIUM_EXECUTABLE_PATH="C:\Path\To\chrome.exe"
+node test/purchase-projects.cjs</code></pre>
+
+        <h3>15.4 Optional dependencies</h3>
+        <pre><code>npm install --save-dev playwright jsdom
+npx playwright install chromium</code></pre>
+      </section>
+
+      <section id="deployment">
+        <h2>16. Deployment and Local Development</h2>
+        <h3>16.1 Hosting</h3>
+        <ul>
+          <li><strong>Frontend:</strong> static files in <code>public/</code>, hosted on Vercel at <code>https://eb-traker.vercel.app</code>. There is no build step and no <code>vercel.json</code> in the repository, so Vercel's Output Directory must be set to <code>public</code> in the project settings. Whether pushes to <code>main</code> auto-deploy is configured in the Vercel dashboard, not in the repository.</li>
+          <li><strong>Backend:</strong> Google Cloud Run (see section 2.3). Its source is not in this repository.</li>
+          <li><strong>Auth:</strong> Firebase project <code>eb-tracker-ff945</code>.</li>
+        </ul>
+
+        <h3>16.2 Release checklist</h3>
+        <ol>
+          <li>Update script cache-busting versions in <code>public/index.html</code>.</li>
+          <li>Verify the backend URL override or fallback.</li>
+          <li>Confirm Firebase scripts load before patch scripts.</li>
+          <li>Confirm the server accepts Firebase bearer tokens.</li>
+          <li>Run purchase tests.</li>
+          <li>Smoke-test purchase, COO, Director, and non-purchase sessions.</li>
+          <li>Verify print/PDF and mobile layouts.</li>
+        </ol>
+
+        <h3>16.3 Running the frontend locally</h3>
+        <p>No Node.js or Python is required. From the repository root run:</p>
+        <pre><code>powershell -ExecutionPolicy Bypass -File serve-local.ps1</code></pre>
+        <p>The script serves <code>public/</code> at <code>http://localhost:5510/</code> (override with <code>-Port</code>) and stops with Ctrl+C. It sends <code>Cache-Control: no-store</code>, so refresh the browser (F5) to see edits; there is no auto-reload.</p>
+        <ul>
+          <li>Always open the app through <code>localhost</code>. Firebase does not accept an IP address such as <code>127.0.0.1</code> as an authorized domain; <code>localhost</code> is authorized by default and covers every port.</li>
+          <li><code>public/</code> must be the site root because <code>index.html</code> uses root-absolute paths (<code>/app1.js</code>, <code>/app2.js</code>, <code>/manifest.json</code>).</li>
+          <li>The local app uses the <strong>production</strong> backend and Firebase project (<code>API_BASE</code> in <code>public/app1.js</code>). Anything created, edited, or deleted while testing is real data. Use test records.</li>
+          <li>The backend CORS policy accepts <code>localhost</code> origins on any port.</li>
+        </ul>
+
+        <h3>16.4 Local troubleshooting</h3>
+        <ul>
+          <li><strong>Login button does nothing; console repeats "No Firebase App '[DEFAULT]' has been created".</strong> <code>app1.js</code> is the file that calls <code>firebase.initializeApp</code>. If it did not load, the page was served incomplete. This happened with the VS Code Live Server extension, which returned <code>index.html</code> cut off mid-page, so the final <code>&lt;script&gt;</code> tags for <code>app1.js</code> and <code>app2.js</code> never reached the browser. Use <code>serve-local.ps1</code> instead. The exact cause inside Live Server was not isolated.</li>
+          <li><strong>Edits do not appear.</strong> <code>public/service-worker.js</code> serves <code>/app1.js</code> and <code>/app2.js</code> cache-first. In DevTools open Application, Service Workers, and tick <strong>Bypass for network</strong> (or Unregister). Browsers share service workers per origin, so a port previously used by another project can serve stale files; try another port.</li>
+          <li><strong>"Cannot connect to backend!" in the console.</strong> This is a false alarm. <code>testBackendConnection()</code> in <code>app1.js</code> is an empty stub that always reports failure, including in production.</li>
+          <li><strong>Many <code>auth-persistence-patch.js</code> warnings.</strong> That patch retries every 0.5 s until Firebase is initialized. A handful of warnings before <code>app1.js</code> runs is normal; a continuing stream means <code>app1.js</code> did not run.</li>
+        </ul>
+      </section>
+
+      <section id="guidelines">
+        <h2>17. Development Guidelines</h2>
+        <h3>17.1 Editing a patch</h3>
+        <ul>
+          <li>Keep patches as IIFEs and retain loaded guards.</li>
+          <li>Escape dynamic values before <code>innerHTML</code>.</li>
+          <li>Use one <code>mainContent</code> mount point.</li>
+          <li>Invalidate stale work with <code>generation</code>.</li>
+          <li>Enforce roles in both UI and backend.</li>
+          <li>Keep currencies separate and never silently convert values.</li>
+          <li>Use soft deletion for records requiring history.</li>
+        </ul>
+
+        <h3>17.2 Adding a project field</h3>
+        <ol>
+          <li>Project form</li>
+          <li>Project detail view</li>
+          <li>Project list and export</li>
+          <li>API payload and backend validation</li>
+          <li>Approval change preview</li>
+          <li>Playwright fixture and assertions</li>
+        </ol>
+
+        <h3>17.3 Adding a purchase stage</h3>
+        <ol>
+          <li>Update <code>STAGES</code> and <code>PSTAGES</code>.</li>
+          <li>Update filtering and stage labels.</li>
+          <li>Validate transitions on the backend.</li>
+          <li>Update overdue and approval logic.</li>
+          <li>Update exports and workflow tests.</li>
+        </ol>
+      </section>
+
+      <section id="constraints">
+        <h2>18. Known Technical Constraints</h2>
+        <ul>
+          <li>No frontend framework or centralized state management.</li>
+          <li>Views are generated from large HTML template strings.</li>
+          <li>No package manifest is present in the repository.</li>
+          <li>Backend source is not present in this workspace.</li>
+          <li>Frontend email routing is not authorization.</li>
+          <li>Currency values are not converted or reconciled.</li>
+          <li>Script behavior depends on Firebase and DOM availability.</li>
+        </ul>
+      </section>
+
+      <section id="security">
+        <h2>19. Security Review Checklist</h2>
+        <table>
+          <thead><tr><th>Area</th><th>Required verification</th></tr></thead>
+          <tbody>
+            <tr><td>Authentication</td><td>All purchase APIs require Firebase bearer tokens.</td></tr>
+            <tr><td>Authorization</td><td>Purchase, COO, and Director actions are verified server-side.</td></tr>
+            <tr><td>Concurrency</td><td>Project and purchase edits validate versions.</td></tr>
+            <tr><td>Initial sales</td><td>Initial sales value cannot change after first approval.</td></tr>
+            <tr><td>Soft deletion</td><td>Removed entries cannot contribute to totals.</td></tr>
+            <tr><td>Pending changes</td><td>Approved values remain unchanged until approval.</td></tr>
+            <tr><td>Documents</td><td>Type, size, download, and deletion are authorized.</td></tr>
+            <tr><td>Injection</td><td>Dynamic HTML values are escaped.</td></tr>
+            <tr><td>CSV</td><td>Spreadsheet formula prefixes are neutralized.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="footer">
+        EB Tracker · Developer Technical Document · Prepared 27 November 2026
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

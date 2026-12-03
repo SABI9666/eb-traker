@@ -231,7 +231,7 @@
     window.renderProposalDate = function (p) {
         var box = document.getElementById('proposalDatePanel');
         if (!box || !p) return;
-        var r = role(), canEdit = ['coo', 'director'].indexOf(r) !== -1 || (r === 'bdm' && p.createdByUid === uid());
+        var r = role(), canEdit = ['coo', 'director'].indexOf(r) !== -1 || (r === 'bdm' && (p.createdByUid === uid() || p.bdmUid === uid()));
         var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
         box.innerHTML = '<span style="display:inline-flex;align-items:center;gap:0.45rem;flex-wrap:wrap;padding:0.4rem 0.75rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:0.88rem;color:#334155;">'
             + '📅 <strong>Proposal / RFQ date:</strong> ' + esc(window.formatWonDate(p.proposalDate || p.createdAt))
@@ -320,7 +320,7 @@
         var poUpdates = log.filter(function (e) { return e && e.action === 'update_po'; });
         var dateEdits = Array.isArray(p.wonDateHistory) ? p.wonDateHistory : [];
         // The BDM who won it, COO or Director may remove a WON entry; removing the last one undoes the win.
-        var canEdit = ['coo', 'director'].indexOf(role()) !== -1 || (role() === 'bdm' && p.createdByUid === uid());
+        var canEdit = ['coo', 'director'].indexOf(role()) !== -1 || (role() === 'bdm' && (p.createdByUid === uid() || p.bdmUid === uid()));
         var locked = !!(p.projectCreated && p.projectId);
         var item = function (icon, title, sub, action) {
             return '<li style="display:flex;gap:0.6rem;align-items:flex-start;padding:0.45rem 0;border-bottom:1px dashed #e5e7eb;"><span aria-hidden="true">' + icon + '</span><div style="flex:1;"><div style="font-weight:600;color:#1f2937;">' + title + '</div><div style="font-size:0.8rem;color:#6b7280;">' + sub + '</div></div>' + (action || '') + '</li>';
@@ -349,7 +349,7 @@
             + stat('First clicked WON', clicks.length ? when(clicks[0].timestamp) : (p.poAddedAt ? escHtml(window.formatWonDate(p.poAddedAt)) : 'Not recorded'))
             + stat('Won value (quote)', money(p))
             + stat('P.O. (number · value)', escHtml(p.poNumber || '—') + (p.poValue ? ' · ' + escHtml((p.poCurrency || '') + ' ' + Number(p.poValue).toLocaleString('en-US', { maximumFractionDigits: 2 })) : '')
-                + (role() === 'bdm' && p.createdByUid === uid() ? ' <button type="button" data-po-edit title="Edit P.O. number, value or currency (no email is sent)" style="margin-left:6px;padding:0.15rem 0.5rem;border:1px solid #fcd34d;background:#fff;color:#b45309;border-radius:6px;font-size:0.72rem;font-weight:600;cursor:pointer;vertical-align:middle;">✏️ Edit</button>' : ''))
+                + (role() === 'bdm' && (p.createdByUid === uid() || p.bdmUid === uid()) ? ' <button type="button" data-po-edit title="Edit P.O. number, value or currency (no email is sent)" style="margin-left:6px;padding:0.15rem 0.5rem;border:1px solid #fcd34d;background:#fff;color:#b45309;border-radius:6px;font-size:0.72rem;font-weight:600;cursor:pointer;vertical-align:middle;">✏️ Edit</button>' : ''))
             + '</div>'
             + (events.length ? '<div style="padding:0 1rem 0.6rem;"><div style="font-size:0.78rem;font-weight:700;color:#374151;margin-bottom:0.2rem;">History</div><ul style="list-style:none;margin:0;padding:0;">' + events.map(function (e) { return e.html; }).join('') + '</ul></div>' : '')
             + (clicks.length > 1 ? '<div style="margin:0 1rem 0.8rem;padding:0.6rem 0.8rem;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;font-size:0.8rem;color:#78350f;">Repeat WON clicks on this proposal are counted <strong>once</strong> in the sales report. Use <strong>Delete</strong> beside a repeat entry to clean the record; the won date then returns to the first click unless it was set by hand. Deleting the only remaining entry undoes the WON. (Before 27 Oct 2026 an “Update P.O.” save was also recorded as a WON click.)</div>' : '')
@@ -400,12 +400,12 @@
             ? '<div style="font-weight:700;color:#9a3412;margin-bottom:0.5rem;">⚠ ' + wonDups + ' other WON proposal' + (wonDups === 1 ? '' : 's') + ' for the same project and client — shown as a possible duplicate in the sales report</div>'
             : '<div style="font-weight:700;color:#92400e;margin-bottom:0.5rem;">' + dups.length + ' other proposal' + (dups.length === 1 ? '' : 's') + ' for the same project and client (not won — not counted in sales)</div>')
             + dups.map(function (d) {
-                var canDelete = (r === 'director') || (d.createdByUid === me && !(d.projectCreated && d.projectId));
-                var why = !canDelete ? (d.projectCreated ? 'Project already created — ask COO / Director' : 'Owned by ' + escHtml(d.createdByName || 'another BDM') + ' — they or the Director can delete it') : '';
-                var canView = r !== 'bdm' || d.createdByUid === me;
+                var canDelete = (r === 'director') || ((d.createdByUid === me || d.bdmUid === me) && !(d.projectCreated && d.projectId));
+                var why = !canDelete ? (d.projectCreated ? 'Project already created — ask COO / Director' : 'Owned by ' + escHtml(d.bdmName || d.createdByName || 'another BDM') + ' — they or the Director can delete it') : '';
+                var canView = r !== 'bdm' || (d.createdByUid === me || d.bdmUid === me);
                 return '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding:0.6rem 0.75rem;margin-bottom:0.45rem;border:1px solid #fed7aa;border-radius:8px;background:#fff7ed;">'
                     + '<div><div style="font-weight:600;color:#1f2937;">' + escHtml(d.projectName) + ' <span style="font-weight:500;color:#6b7280;">· ' + escHtml(String(d.status || '').replace(/_/g, ' ').toUpperCase()) + '</span></div>'
-                    + '<div style="font-size:0.78rem;color:#6b7280;">Created ' + escHtml(window.formatWonDate(d.createdAt)) + ' by ' + escHtml(d.createdByName || '—') + (d.status === 'won' ? ' · Won ' + escHtml(window.formatWonDate(d.wonDate)) + ' · ' + money(d) + (d.poNumber ? ' · P.O. ' + escHtml(d.poNumber) : '') : '') + '</div></div>'
+                    + '<div style="font-size:0.78rem;color:#6b7280;">Created ' + escHtml(window.formatWonDate(d.createdAt)) + ' by ' + escHtml(d.bdmName || d.createdByName || '—') + (d.status === 'won' ? ' · Won ' + escHtml(window.formatWonDate(d.wonDate)) + ' · ' + money(d) + (d.poNumber ? ' · P.O. ' + escHtml(d.poNumber) : '') : '') + '</div></div>'
                     + '<div style="display:flex;gap:0.4rem;">'
                     + (canView ? '<button type="button" class="btn btn-outline btn-sm" onclick="if (typeof closeModal === \'function\') closeModal(); viewProposal(\'' + escHtml(d.id) + '\')">View</button>' : '')
                     + (canDelete ? '<button type="button" class="btn btn-danger btn-sm" data-dup-delete="' + escHtml(d.id) + '">🗑 Delete duplicate</button>' : '<span style="font-size:0.75rem;color:#9a3412;align-self:center;">' + why + '</span>')

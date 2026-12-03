@@ -2384,6 +2384,79 @@ async function triggerEmailNotification(eventName, data = {}) {
 
         let currentProposalFilter = 'all'; // Add this global variable at the top of your script
 
+// ============================================
+// APPROVAL DEADLINE TRACKING
+// Submitted quotes must be approved by Friday night (grace until Monday 09:00)
+// so the weekly report prepared from Monday afternoon includes them.
+// ============================================
+function isPendingApprovalProposal(p) {
+    const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
+    return statusLower === 'pending_approval' ||
+           statusLower === 'pricing_complete' ||
+           !!(p.pricing && p.pricing.projectNumber && !['approved', 'rejected', 'won', 'lost', 'subcontracted'].includes(statusLower) && !p.subcontractor);
+}
+
+function approvalToDate(ts) {
+    if (!ts) return null;
+    let d = null;
+    if (ts.seconds || ts._seconds) d = new Date((ts.seconds || ts._seconds) * 1000);
+    else if (ts instanceof Date) d = ts;
+    else if (typeof ts === 'number' || typeof ts === 'string') d = new Date(ts);
+    return d && !isNaN(d.getTime()) ? d : null;
+}
+
+// When the quote reached the approver: pricing time if the backend records it, else last update.
+function getApprovalSubmittedAt(p) {
+    const pr = p.pricing || {};
+    return approvalToDate(pr.updatedAt) || approvalToDate(pr.createdAt) || approvalToDate(pr.addedAt) ||
+           approvalToDate(p.updatedAt) || approvalToDate(p.createdAt);
+}
+
+// state: 'open' (before Friday night), 'grace' (Sat - Mon 09:00), 'overdue' (after Monday 09:00)
+function getApprovalState(p, now) {
+    const submitted = getApprovalSubmittedAt(p);
+    if (!submitted) return null;
+    const friday = new Date(submitted);
+    friday.setDate(friday.getDate() + ((5 - friday.getDay() + 7) % 7)); // first Friday on/after submission
+    friday.setHours(23, 59, 59, 999);
+    const mondayMorning = new Date(friday.getTime() + 1);
+    mondayMorning.setDate(mondayMorning.getDate() + 2); // Saturday 00:00 -> Monday 00:00
+    mondayMorning.setHours(9, 0, 0, 0);
+    const t = (now || new Date()).getTime();
+    const waitingDays = Math.floor((t - submitted.getTime()) / 86400000);
+    const state = t > mondayMorning.getTime() ? 'overdue' : (t > friday.getTime() ? 'grace' : 'open');
+    return { state, waitingDays: Math.max(0, waitingDays), friday };
+}
+
+function approvalBadgeHtml(p) {
+    if (!['director', 'coo'].includes(currentUserRole) || !isPendingApprovalProposal(p)) return '';
+    const s = getApprovalState(p);
+    if (!s) return '';
+    const days = s.waitingDays === 0 ? 'today' : `${s.waitingDays}d`;
+    const styles = {
+        open: ['#fffbeb', '#b45309', '#fcd34d', `⏳ Awaiting approval (${days}) · due Friday night`],
+        grace: ['#fff7ed', '#c2410c', '#fdba74', `⏳ Awaiting approval (${days}) · approve by Monday 9 AM`],
+        overdue: ['#fef2f2', '#b91c1c', '#fca5a5', `⚠️ Overdue (${days}) · missed Friday / Monday cutoff`]
+    }[s.state];
+    return `<span title="Unapproved quotes do not appear in the tracker or the weekly report" style="display:inline-flex;align-items:center;margin-left:0.5rem;padding:0.15rem 0.6rem;border-radius:12px;font-size:0.75rem;font-weight:600;background:${styles[0]};color:${styles[1]};border:1px solid ${styles[2]};">${styles[3]}</span>`;
+}
+
+function approvalBannerHtml(proposals) {
+    if (!['director', 'coo'].includes(currentUserRole)) return '';
+    const pending = (proposals || []).filter(isPendingApprovalProposal);
+    if (!pending.length) return '';
+    const overdue = pending.filter(p => { const s = getApprovalState(p); return s && s.state === 'overdue'; }).length;
+    const urgent = overdue > 0;
+    return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;padding:0.9rem 1.25rem;border-radius:12px;border:1px solid ${urgent ? '#fca5a5' : '#fcd34d'};background:${urgent ? '#fef2f2' : '#fffbeb'};color:${urgent ? '#991b1b' : '#92400e'};">
+            <div>
+                <strong>${pending.length} quote${pending.length === 1 ? '' : 's'} awaiting approval${urgent ? ` &mdash; ${overdue} overdue` : ''}</strong>
+                <div style="font-size:0.85rem;">Please approve by Friday night or Monday 9 AM. Unapproved quotes do not appear in the tracker, so they are missing from the Monday weekly report.</div>
+            </div>
+            <button onclick="filterProposals('pending_approval')" class="btn btn-primary btn-sm" style="width:auto;">Review now</button>
+        </div>`;
+}
+
 function renderProposals(proposals) {
     const createButton = currentUserRole === 'bdm' ? `
         <button onclick="showCreateProposalModal()" class="btn btn-primary" style="margin-bottom: 2rem; width: auto;">
@@ -2519,23 +2592,22 @@ function renderProposals(proposals) {
         `;
     }
     else if (currentUserRole === 'estimator') {
-        // Estimator gets two clearly-separated pending queues: Estimation Pending and Pricing Pending
-        const estPendingEstimationCount = proposals.filter(p => {
+        // Estimator has ONE pending queue: Estimation & Pricing Pending. It covers proposals
+        // still needing estimation AND estimated proposals that still have no quote/pricing,
+        // since estimation and pricing are now entered in a single form.
+        const estPendingCount = proposals.filter(p => {
             const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
-            return (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
+            const needsEstimation = (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
                    statusLower !== 'approved' &&
                    statusLower !== 'rejected' &&
                    statusLower !== 'won' &&
                    statusLower !== 'lost' &&
                    statusLower !== 'subcontracted' &&
                    !p.subcontractor;
-        }).length;
-
-        const estPendingPricingCount = proposals.filter(p => {
-            const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
-            return (statusLower === 'estimated' || p.estimation) &&
+            const needsPricing = (statusLower === 'estimated' || p.estimation) &&
                    (!p.pricing || !p.pricing.projectNumber) &&
                    !p.subcontractor && statusLower !== 'subcontracted';
+            return needsEstimation || needsPricing;
         }).length;
 
         directorFilterButtons = `
@@ -2547,13 +2619,8 @@ function renderProposals(proposals) {
                 </button>
                 <button class="filter-btn filter-btn-estimation ${currentProposalFilter === 'pending_estimation' ? 'active' : ''}"
                         onclick="filterProposals('pending_estimation')">
-                    Estimation Pending
-                    <span class="filter-count">${estPendingEstimationCount}</span>
-                </button>
-                <button class="filter-btn filter-btn-pricing ${currentProposalFilter === 'pending_pricing' ? 'active' : ''}"
-                        onclick="filterProposals('pending_pricing')">
-                    Pricing Pending
-                    <span class="filter-count">${estPendingPricingCount}</span>
+                    Estimation &amp; Pricing Pending
+                    <span class="filter-count">${estPendingCount}</span>
                 </button>
             </div>
         `;
@@ -2572,6 +2639,8 @@ function renderProposals(proposals) {
                        statusLower === 'pricing_complete' || 
                        (p.pricing && p.pricing.projectNumber && statusLower !== 'approved' && statusLower !== 'rejected' && statusLower !== 'won' && statusLower !== 'lost');
             });
+            // Oldest waiting first, so the most overdue quotes are approved first.
+            filteredProposals.sort((a, b) => ((getApprovalSubmittedAt(a) || 0) - (getApprovalSubmittedAt(b) || 0)));
         } else if (currentProposalFilter === 'pending_pricing') {
             filteredProposals = proposals.filter(p => {
                 const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
@@ -2582,13 +2651,19 @@ function renderProposals(proposals) {
         } else if (currentProposalFilter === 'pending_estimation') {
             filteredProposals = proposals.filter(p => {
                 const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
-                return (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
+                const needsEstimation = (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
                        statusLower !== 'approved' &&
                        statusLower !== 'rejected' &&
                        statusLower !== 'won' &&
                        statusLower !== 'lost' &&
                        statusLower !== 'subcontracted' &&
                        !p.subcontractor;
+                // Estimator: one combined queue, so estimated-but-unpriced proposals stay here too.
+                const needsPricing = currentUserRole === 'estimator' &&
+                       (statusLower === 'estimated' || p.estimation) &&
+                       (!p.pricing || !p.pricing.projectNumber) &&
+                       !p.subcontractor && statusLower !== 'subcontracted';
+                return needsEstimation || needsPricing;
             });
         } else if (currentProposalFilter === 'pending_allocation') {
             // Filter for won proposals needing allocation
@@ -2827,7 +2902,7 @@ function renderProposals(proposals) {
 
         if (currentUserRole === 'bdm' && statusLower === 'won') {
             actionButtons += `<button class="btn btn-sm" style="background:#f59e0b;color:#fff;border:none;font-weight:600;" onclick="updateBdmPo('${p.id}')">📝 Update P.O.</button> `;
-            if (p.createdByUid === currentUser.uid) actionButtons += `<button class="btn btn-outline btn-sm" style="border-color:#1d4ed8;color:#1d4ed8;font-weight:600;" onclick="editWonDate('${p.id}')">📅 Edit won date</button> `;
+            if ((p.createdByUid === currentUser.uid || p.bdmUid === currentUser.uid)) actionButtons += `<button class="btn btn-outline btn-sm" style="border-color:#1d4ed8;color:#1d4ed8;font-weight:600;" onclick="editWonDate('${p.id}')">📅 Edit won date</button> `;
         }
         // Won date at a glance on every won proposal.
         const wonDateChip = p.status === 'won' ? `<span title="${p.wonDateEdited ? 'Won date edited by ' + (p.wonDateEditedBy || 'BDM') : 'Won date'}" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.15rem 0.55rem;margin-left:0.5rem;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;border-radius:12px;font-size:0.72rem;font-weight:600;">📅 Won ${typeof formatWonDate === 'function' ? formatWonDate(p.wonDate) : formatDate(p.wonDate)}${p.wonDateEdited ? ' · edited' : ''}</span>` : '';
@@ -2835,7 +2910,7 @@ function renderProposals(proposals) {
         return `
         <div class="action-item" style="${otherFullyAllocated ? 'border-left: 3px solid #10b981; background: #f0fdf4;' : otherPartiallyAllocated ? 'border-left: 3px solid #f59e0b; background: #fffbeb;' : ''}">
             <div class="action-content">
-                <strong>${p.projectName}</strong>${allocBadge}${wonDateChip}
+                <strong>${p.projectName}</strong>${allocBadge}${wonDateChip}${approvalBadgeHtml(p)}
                 <div class="action-meta">Client: ${p.clientCompany} | Proposal date: ${typeof formatWonDate === 'function' ? formatWonDate(p.proposalDate || p.createdAt) : formatDate(p.proposalDate || p.createdAt)}${p.proposalDateEdited ? ' (edited)' : ''}${p.status === 'won' && p.poNumber ? ` | P.O.: ${p.poNumber}` : ''}</div>
             </div>
             <span class="proposal-status status-${statusClass}">${statusDisplay}</span>
@@ -2857,6 +2932,7 @@ function renderProposals(proposals) {
         </div>
         ${renderDashboardAnnouncements()}
         ${createButton}
+        ${approvalBannerHtml(proposals)}
         ${directorFilterButtons}
         ${approvedSection}
         ${submittedSection}
@@ -4871,7 +4947,7 @@ setInterval(updatePendingRequestsBadge, 60000); // Update every minute
                         <tr>
                             <td><strong>${p.projectName}</strong></td>
                             <td>${p.clientCompany}</td>
-                            <td>${p.createdByName || 'N/A'}</td>
+                            <td>${p.bdmName || p.createdByName || 'N/A'}</td>
                             <td>${p.pricing?.currency || ''} ${p.pricing?.quoteValue || 'N/A'}</td>
                             <td>${p.pricing?.projectNumber ? 
                                 `<span class="project-number-badge" style="font-size: 0.9rem;">${p.pricing.projectNumber}</span>` : 
@@ -4973,6 +5049,72 @@ setInterval(updatePendingRequestsBadge, 60000); // Update every minute
             renderAllProjects();
         }
   // ================================================================
+// Fills the "BDM Name" dropdown of the Create Proposal modal with BDM, Director and COO users.
+// The logged-in user stays selected by default. If the list cannot be loaded,
+// the dropdown keeps its single "(me)" option so proposals can still be created.
+async function loadProposalBdmOptions() {
+    const select = document.getElementById('proposalBdm');
+    if (!select) return;
+    const myUid = currentUser && currentUser.uid;
+    const roles = ['bdm', 'director', 'coo'];
+    const roleLabels = { bdm: '', director: ' (Director)', coo: ' (COO)' };
+    const seen = new Set();
+    const users = [];
+    const add = (u, role) => {
+        if (!u || !u.uid || seen.has(u.uid)) return;
+        seen.add(u.uid);
+        users.push({ ...u, roleSuffix: roleLabels[role] || '' });
+    };
+
+    try {
+        // 1) Firestore first: BDM logins are refused by the backend users API
+        //    ("You do not have permission to view users"), so asking it first
+        //    only produces three failing requests per modal open.
+        if (typeof db !== 'undefined' && db.collection) {
+            try {
+                const snap = await db.collection('users').where('role', 'in', roles).get();
+                snap.forEach(doc => {
+                    const d = doc.data() || {};
+                    add({ uid: doc.id, name: d.name || d.displayName || '', email: d.email || '' }, d.role);
+                });
+            } catch (fsErr) {
+                console.warn('[proposal BDM list] Firestore users lookup failed:', fsErr && fsErr.message);
+            }
+        }
+
+        // 2) Backend fallback when Firestore gave nobody besides the logged-in user.
+        if (users.filter(u => u.uid !== myUid).length === 0) {
+            const results = await Promise.allSettled(roles.map(r => apiCall('users?role=' + r)));
+            results.forEach((res, i) => {
+                if (res.status === 'rejected') {
+                    console.warn(`[proposal BDM list] users?role=${roles[i]} failed:`, res.reason && res.reason.message);
+                    return;
+                }
+                const data = res.value && res.value.success && Array.isArray(res.value.data) ? res.value.data : [];
+                data.forEach(u => add(u, roles[i]));
+            });
+        }
+    } catch (e) {
+        console.warn('Could not load BDM list for proposal form:', e);
+    }
+
+    const current = document.getElementById('proposalBdm');
+    if (!current) return; // modal was closed meanwhile
+    const attr = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const label = u => u.name || u.displayName || u.email || u.uid;
+    const sorted = users.sort((a, b) => String(label(a)).localeCompare(String(label(b))));
+    const meOption = current.options[0];
+    const meInList = sorted.some(u => u.uid === myUid);
+    current.innerHTML = (meInList || !meOption ? '' : meOption.outerHTML) + sorted.map(u =>
+        `<option value="${attr(u.uid)}" data-name="${attr(label(u))}" data-email="${attr(u.email)}">${attr(label(u))}${u.roleSuffix}${u.uid === myUid ? ' (me)' : ''}</option>`
+    ).join('') + '<option value="__other__">Other (type a name)...</option>';
+    current.value = myUid;
+    current.onchange = () => {
+        const other = document.getElementById('proposalBdmOther');
+        if (other) other.style.display = current.value === '__other__' ? 'block' : 'none';
+    };
+}
+
 // FIXED: showCreateProposalModal (Unified layout with fixed footer)
 // ================================================================
 function showCreateProposalModal() {
@@ -4987,7 +5129,7 @@ function showCreateProposalModal() {
     const todayIso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
     const projectTypes = [
         'Steel Detailing', 'Miscellaneous Steel', 'Connection Design', 'PE Stamping',
-        'Joist Detailing', 'As-built Drawings', 'Rebar Detailing'
+        'Joist Detailing', 'As-built Drawings', 'Rebar Detailing', 'Piping Engineering & Detailing'
     ];
 
     const modalHtml = `
@@ -5021,15 +5163,20 @@ function showCreateProposalModal() {
                                     <input type="text" id="clientName" class="form-control" placeholder="Enter client contact name">
                                 </div>
                                 <div class="form-group">
-                                    <!-- Empty for layout balance -->
+                                    <label>BDM Name <span class="required">*</span></label>
+                                    <select id="proposalBdm" class="form-control" required>
+                                        <option value="${currentUser.uid}" data-name="${(currentUser.displayName || currentUser.email || '').replace(/"/g, '&quot;')}" data-email="${currentUser.email || ''}">${(currentUser.displayName || currentUser.email || 'Me').replace(/</g, '&lt;')} (me)</option>
+                                    </select>
+                                    <input type="text" id="proposalBdmOther" class="form-control" placeholder="Enter BDM name" style="display: none; margin-top: 0.5rem;">
+                                    <small style="color: var(--text-light);">The BDM this quotation belongs to. Choose another BDM if you are entering it on their behalf.</small>
                                 </div>
                             </div>
                             <div class="form-row">
                                 <div class="form-group">
                                     <label>Project Type <span class="required">*</span></label>
-                                    <div class="checkbox-list" style="max-height: 150px; overflow-y: auto;">
+                                    <div class="proposal-type-list">
                                         ${projectTypes.map(type => `
-                                            <label class="designer-checkbox">
+                                            <label class="proposal-type-chip">
                                                 <input type="checkbox" name="projectType" value="${type}">
                                                 ${type}
                                             </label>
@@ -5119,6 +5266,7 @@ function showCreateProposalModal() {
         </div>
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
+    loadProposalBdmOptions();
 
     // --- File Handling ---
     const uploadArea = document.getElementById('proposalUploadArea');
@@ -5220,8 +5368,31 @@ function showCreateProposalModal() {
             if (url) projectLinks.push({ url, title: title || url, description: title });
         });
 
+        const bdmSelect = document.getElementById('proposalBdm');
+        const bdmOption = bdmSelect && bdmSelect.options[bdmSelect.selectedIndex];
+        if (!bdmOption || !bdmOption.value) {
+            alert('Please select the BDM Name.');
+            return;
+        }
+        // "Other": BDM not in the list, entered by name only (no user account linked).
+        let bdmUid = bdmOption.value;
+        let bdmName = bdmOption.getAttribute('data-name') || '';
+        let bdmEmail = bdmOption.getAttribute('data-email') || '';
+        if (bdmUid === '__other__') {
+            bdmName = (document.getElementById('proposalBdmOther').value || '').trim();
+            if (!bdmName) {
+                alert('Please type the BDM name.');
+                return;
+            }
+            bdmUid = '';
+            bdmEmail = '';
+        }
+
         const formData = {
             projectName: document.getElementById('projectName').value,
+            bdmUid: bdmUid,
+            bdmName: bdmName,
+            bdmEmail: bdmEmail,
             clientCompany: document.getElementById('clientCompany').value,
             clientName: document.getElementById('clientName').value || '',
             projectType: selectedTypes,
@@ -5399,7 +5570,7 @@ function showCreateProposalModal() {
             } else if (currentUserRole === 'bdm' && statusLower === 'won') {
                  actionsHtml = `<span style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.35rem 0.75rem;margin-right:10px;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;border-radius:8px;font-weight:600;font-size:0.85rem;">📅 Won ${typeof formatWonDate === 'function' ? formatWonDate(p.wonDate) : formatDate(p.wonDate)}${p.wonDateEdited ? ' (edited)' : ''}</span>`;
                  actionsHtml += `<button class="btn btn-sm" style="background:#f59e0b;color:#fff;border:none;font-weight:600;" onclick="updateBdmPo('${p.id}')">📝 Update P.O.</button>`;
-                 if (p.createdByUid === currentUser.uid) actionsHtml += ` <button class="btn btn-outline btn-sm" style="margin-left:10px;border-color:#1d4ed8;color:#1d4ed8;font-weight:600;" onclick="editWonDate('${p.id}')">📅 Edit won date</button>`;
+                 if ((p.createdByUid === currentUser.uid || p.bdmUid === currentUser.uid)) actionsHtml += ` <button class="btn btn-outline btn-sm" style="margin-left:10px;border-color:#1d4ed8;color:#1d4ed8;font-weight:600;" onclick="editWonDate('${p.id}')">📅 Edit won date</button>`;
             }
              // --- ADD THIS BLOCK: Generate Word Quote Button for BDM ---
             if (currentUserRole === 'bdm' && p.pricing && p.pricing.quoteValue) {
@@ -5414,7 +5585,7 @@ function showCreateProposalModal() {
 
             // BDM delete button - only for own proposals and if not too far in workflow
       // BDM edit and delete buttons - only for own proposals and if not allocated
-        if (currentUserRole === 'bdm' && p.createdByUid === currentUser.uid) {
+        if (currentUserRole === 'bdm' && (p.createdByUid === currentUser.uid || p.bdmUid === currentUser.uid)) {
             // Only prevent edit/delete if proposal is allocated to a Design Manager
             if (!p.allocationStatus || p.allocationStatus !== 'allocated') {
                 actionsHtml += ` 
@@ -5545,7 +5716,7 @@ function showCreateProposalModal() {
                                     <p><strong>Timeline:</strong> ${p.timeline || 'N/A'}</p>
                                     <p><strong>Country:</strong> ${p.country || 'N/A'}</p>
                                     ${p.clientName ? `<p><strong>Client Name:</strong> ${p.clientName}</p>` : ''}
-                                    <p><strong>Created by:</strong> ${p.createdByName || 'N/A'} on ${formatDate(p.createdAt)}</p>
+                                    <p><strong>${p.bdmName ? 'BDM' : 'Created by'}:</strong> ${p.bdmName || p.createdByName || 'N/A'}${p.bdmName && p.createdByName && p.bdmName !== p.createdByName ? ' (entered by ' + p.createdByName + ')' : ''} on ${formatDate(p.createdAt)}</p>
                                 </div>
 
                                 ${linksHtml}
@@ -5708,20 +5879,20 @@ function showCreateProposalModal() {
 
                     <div class="form-section">
                         <h4>Manhour Breakdown</h4>
-                        <div class="input-row" style="display: flex; gap: 15px; margin-bottom: 15px;">
-                            <div class="form-group" style="flex: 1;">
+                        <div class="est-tonnage-row">
+                            <div class="form-group">
                                 <label for="tonnageInput">Tonnage (Optional)</label>
                                 <input type="number" id="tonnageInput" class="form-control" value="0" min="0" step="0.01" oninput="handleTonnageInput()">
                             </div>
-                            <div class="form-group" style="flex: 1; display: flex; align-items: center; padding-top: 25px;">
-                                <label style="cursor: pointer; display: flex; align-items: center;">
-                                    <input type="checkbox" id="useTonnageForDesign" onchange="toggleDesignHours()" style="width: 20px; height: 20px; margin-right: 10px;">
+                            <div class="form-group est-check">
+                                <label>
+                                    <input type="checkbox" id="useTonnageForDesign" onchange="toggleDesignHours()" style="width: 20px; height: 20px; margin: 0;">
                                     Use Tonnage to calculate Design Hours
                                 </label>
                             </div>
                         </div>
 
-                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+                        <div class="est-grid est-grid-3">
                             <div class="form-group"><label>Design Hours</label><input type="number" id="designHours" class="form-control" value="0" min="0" step="0.5" oninput="calculateTotalHours()" required></div>
                             <div class="form-group"><label>Detailing Hours</label><input type="number" id="detailingHours" class="form-control" value="0" min="0" step="0.5" oninput="calculateTotalHours()" required></div>
                             <div class="form-group"><label>Checking Hours</label><input type="number" id="checkingHours" class="form-control" value="0" min="0" step="0.5" oninput="calculateTotalHours()" required></div>
@@ -5742,12 +5913,13 @@ function showCreateProposalModal() {
                             <label class="service-item"><input type="checkbox" name="services" value="As-built Drawings"><span>As-built Drawings</span></label>
                             <label class="service-item"><input type="checkbox" name="services" value="Engineering Services"><span>Engineering Services</span></label>
                             <label class="service-item"><input type="checkbox" name="services" value="Rebar Detailing"><span>Rebar Detailing</span></label>
+                            <label class="service-item"><input type="checkbox" name="services" value="Piping Engineering & Detailing"><span>Piping Engineering &amp; Detailing</span></label>
                         </div>
                     </div>
 
                     <div class="form-section">
                         <h4>Pricing</h4>
-                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
+                        <div class="est-grid est-grid-2">
                             <div class="form-group">
                                 <label for="estQuoteValue">Quote Value <span class="required" style="color: red;">*</span></label>
                                 <input type="number" id="estQuoteValue" class="form-control" placeholder="Enter quote value" step="0.01" min="0" oninput="this.dataset.manual = this.value ? '1' : ''">
@@ -5778,7 +5950,7 @@ function showCreateProposalModal() {
                         </div>
                         <details style="margin-top: 0.5rem;">
                             <summary style="cursor: pointer; font-weight: 600;">Cost Breakdown (Optional)</summary>
-                            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-top: 0.75rem;">
+                            <div class="est-grid est-grid-2" style="margin-top: 0.75rem;">
                                 <div class="form-group"><label for="estMaterialCosts">Material Costs</label><input type="number" id="estMaterialCosts" class="form-control" placeholder="0.00" step="0.01"></div>
                                 <div class="form-group"><label for="estLaborCosts">Labor Costs</label><input type="number" id="estLaborCosts" class="form-control" placeholder="0.00" step="0.01"></div>
                                 <div class="form-group"><label for="estOverheadCosts">Overhead Costs</label><input type="number" id="estOverheadCosts" class="form-control" placeholder="0.00" step="0.01"></div>
@@ -6031,11 +6203,9 @@ if (typeof window !== 'undefined') {
         });
         if (!response.success) throw new Error(response.error || 'Failed to save estimation');
 
-        const projectName = document.getElementById('estProjectName')?.value || 'Unknown Project';
-        if (typeof triggerEmailNotification === 'function') {
-            triggerEmailNotification('estimation.complete', { projectName: projectName });
-        }
-
+        // Notification policy: ONE email per completed estimation. It is sent by
+        // saveEstimationPricing ('pricing.complete', to the approver) once scope, price and
+        // quote number are saved. No separate 'estimation.complete' email is sent here.
         let msg = pf.pricing ? 'Estimation & pricing saved successfully!' : 'Estimation saved successfully! (No pricing yet)';
         if (pf.pricing) {
             try {
@@ -6184,7 +6354,7 @@ async function saveSubcontractor(proposalId) {
                                 <div class="form-section">
                                     <h4>Edit Services</h4>
                                     <div class="service-grid">
-                                        ${['Steel Detailing', 'Miscellaneous Steel Detailing', 'Connection Design', 'PE Stamping', 'Joist Detailing', 'As-built Drawings', 'Rebar Detailing'].map(service => `
+                                        ${['Steel Detailing', 'Miscellaneous Steel Detailing', 'Connection Design', 'PE Stamping', 'Joist Detailing', 'As-built Drawings', 'Rebar Detailing', 'Piping Engineering & Detailing'].map(service => `
                                             <label class="service-item ${estimation.services?.includes(service) ? 'checked' : ''}">
                                                 <input type="checkbox" name="editServices" value="${service}" ${estimation.services?.includes(service) ? 'checked' : ''}>
                                                 <span>${service}</span>
@@ -6539,7 +6709,7 @@ async function editProposal(proposalId) {
 
         const projectTypes = [
             'Steel Detailing', 'Miscellaneous Steel', 'Connection Design', 'PE Stamping',
-            'Joist Detailing', 'As-built Drawings', 'Rebar Detailing'
+            'Joist Detailing', 'As-built Drawings', 'Rebar Detailing', 'Piping Engineering & Detailing'
         ];
 
         const modalHtml = `
@@ -9335,7 +9505,7 @@ async function showPayments() {
                 if (proposalsResponse.success) {
                     const myProjectIds = new Set();
                     proposalsResponse.data.forEach(p => {
-                        if (p.createdByUid === currentUser.uid && p.projectId) {
+                        if ((p.createdByUid === currentUser.uid || p.bdmUid === currentUser.uid) && p.projectId) {
                             myProjectIds.add(p.projectId);
                         }
                     });
@@ -11212,7 +11382,7 @@ async function showPOTracker() {
                 <td>${p.poNumber || '-'}</td>
                 <td>${p.projectName || p.title || '-'}</td>
                 <td>${p.clientName || p.client || '-'}</td>
-                <td>${p.createdByName || p.bdmName || '-'}</td>
+                <td>${p.bdmName || p.createdByName || '-'}</td>
                 <td>${(p.poCurrency || 'USD')} ${(parseFloat(p.poValue) || 0).toLocaleString()}</td>
                 <td>${p.wonDate ? new Date(p.wonDate).toLocaleDateString() : '-'}</td>
                 <td>${p.poFileUrl ? '<a href="'+p.poFileUrl+'" target="_blank" class="btn btn-outline btn-sm">View P.O.</a>' : '<span style="color:#94a3b8;font-size:0.8rem;">No file</span>'}</td>

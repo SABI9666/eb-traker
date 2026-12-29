@@ -8,7 +8,7 @@
 // ============================================
 
 const CACHE_NAME = 'ebtracker-v90';
-const STATIC_CACHE = 'ebtracker-static-v88';
+const STATIC_CACHE = 'ebtracker-static-v92';
 const DYNAMIC_CACHE = 'ebtracker-dynamic-v88';
 
 const STATIC_ASSETS = [

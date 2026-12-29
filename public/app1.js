@@ -2383,6 +2383,30 @@ async function triggerEmailNotification(eventName, data = {}) {
         }
 
         let currentProposalFilter = 'all'; // Add this global variable at the top of your script
+        let currentProposalTab = 'other';
+        let proposalsForTabs = [];
+
+function proposalFilterTab(filter) {
+    if (['project_won', 'pending_allocation', 'partially_allocated', 'fully_allocated'].includes(filter)) return 'won';
+    if (['pending_approval', 'pending_pricing', 'pending_estimation', 'project_lost', 'project_awaiting'].includes(filter)) return 'other';
+    return null;
+}
+
+function selectProposalTab(tab) {
+    if (!['won', 'other'].includes(tab)) return;
+    const filterTab = proposalFilterTab(currentProposalFilter);
+    if (filterTab && filterTab !== tab) currentProposalFilter = 'all';
+    currentProposalTab = tab;
+    renderProposals(proposalsForTabs);
+}
+
+function handleProposalTabKey(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const tab = event.key === 'Home' ? 'other' : event.key === 'End' ? 'won' : (currentProposalTab === 'won' ? 'other' : 'won');
+    selectProposalTab(tab);
+    document.getElementById(`proposal-tab-${tab}`).focus();
+}
 
 // ============================================
 // APPROVAL DEADLINE TRACKING
@@ -2393,7 +2417,7 @@ function isPendingApprovalProposal(p) {
     const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
     return statusLower === 'pending_approval' ||
            statusLower === 'pricing_complete' ||
-           !!(p.pricing && p.pricing.projectNumber && !['approved', 'rejected', 'won', 'lost', 'subcontracted'].includes(statusLower) && !p.subcontractor);
+           !!(p.pricing && p.pricing.projectNumber && !['approved', 'submitted_to_client', 'rejected', 'won', 'lost', 'subcontracted'].includes(statusLower) && !p.subcontractor);
 }
 
 function approvalToDate(ts) {
@@ -2458,6 +2482,7 @@ function approvalBannerHtml(proposals) {
 }
 
 function renderProposals(proposals) {
+    proposalsForTabs = proposals;
     const createButton = currentUserRole === 'bdm' ? `
         <button onclick="showCreateProposalModal()" class="btn btn-primary" style="margin-bottom: 2rem; width: auto;">
             Create New Proposal
@@ -2469,18 +2494,20 @@ function renderProposals(proposals) {
         const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
         return statusLower === 'pending_approval' || 
                statusLower === 'pricing_complete' || 
-               (p.pricing && p.pricing.projectNumber && statusLower !== 'approved' && statusLower !== 'rejected' && statusLower !== 'won' && statusLower !== 'lost');
+               (p.pricing && p.pricing.projectNumber && !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower));
     }).length;
 
     const pendingPricingCount = proposals.filter(p => {
         const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
-        return (statusLower === 'estimated' || p.estimation) && (!p.pricing || !p.pricing.projectNumber);
+        return (statusLower === 'estimated' || p.estimation) && (!p.pricing || !p.pricing.projectNumber) &&
+               !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower);
     }).length;
 
     const pendingEstimationCount = proposals.filter(p => {
         const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
         return (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
                statusLower !== 'approved' &&
+               statusLower !== 'submitted_to_client' &&
                statusLower !== 'rejected' &&
                statusLower !== 'won' &&
                statusLower !== 'lost' &&
@@ -2599,6 +2626,7 @@ function renderProposals(proposals) {
             const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
             const needsEstimation = (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
                    statusLower !== 'approved' &&
+                   statusLower !== 'submitted_to_client' &&
                    statusLower !== 'rejected' &&
                    statusLower !== 'won' &&
                    statusLower !== 'lost' &&
@@ -2606,6 +2634,7 @@ function renderProposals(proposals) {
                    !p.subcontractor;
             const needsPricing = (statusLower === 'estimated' || p.estimation) &&
                    (!p.pricing || !p.pricing.projectNumber) &&
+                   !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower) &&
                    !p.subcontractor && statusLower !== 'subcontracted';
             return needsEstimation || needsPricing;
         }).length;
@@ -2637,7 +2666,7 @@ function renderProposals(proposals) {
                 const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
                 return statusLower === 'pending_approval' || 
                        statusLower === 'pricing_complete' || 
-                       (p.pricing && p.pricing.projectNumber && statusLower !== 'approved' && statusLower !== 'rejected' && statusLower !== 'won' && statusLower !== 'lost');
+                       (p.pricing && p.pricing.projectNumber && !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower));
             });
             // Oldest waiting first, so the most overdue quotes are approved first.
             filteredProposals.sort((a, b) => ((getApprovalSubmittedAt(a) || 0) - (getApprovalSubmittedAt(b) || 0)));
@@ -2646,6 +2675,7 @@ function renderProposals(proposals) {
                 const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
                 return (statusLower === 'estimated' || p.estimation) &&
                        (!p.pricing || !p.pricing.projectNumber) &&
+                       !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower) &&
                        !p.subcontractor && statusLower !== 'subcontracted';
             });
         } else if (currentProposalFilter === 'pending_estimation') {
@@ -2653,6 +2683,7 @@ function renderProposals(proposals) {
                 const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
                 const needsEstimation = (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) &&
                        statusLower !== 'approved' &&
+                       statusLower !== 'submitted_to_client' &&
                        statusLower !== 'rejected' &&
                        statusLower !== 'won' &&
                        statusLower !== 'lost' &&
@@ -2662,6 +2693,7 @@ function renderProposals(proposals) {
                 const needsPricing = currentUserRole === 'estimator' &&
                        (statusLower === 'estimated' || p.estimation) &&
                        (!p.pricing || !p.pricing.projectNumber) &&
+                       !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower) &&
                        !p.subcontractor && statusLower !== 'subcontracted';
                 return needsEstimation || needsPricing;
             });
@@ -2706,7 +2738,9 @@ function renderProposals(proposals) {
     const approvedProposals = filteredProposals.filter(p => p.status === 'approved');
     const submittedProposals = filteredProposals.filter(p => p.status === 'submitted_to_client');
     const wonProposals = filteredProposals.filter(p => p.status === 'won');
-    const otherProposals = filteredProposals.filter(p => !['approved', 'submitted_to_client', 'won'].includes(p.status));
+    const otherProposals = filteredProposals.filter(p => p.status !== 'won' &&
+        (currentUserRole !== 'bdm' || !['approved', 'submitted_to_client'].includes(p.status)));
+    const otherProposalCount = filteredProposals.length - wonProposals.length;
 
     let approvedSection = '';
     if (currentUserRole === 'bdm' && approvedProposals.length > 0) {
@@ -2880,16 +2914,16 @@ function renderProposals(proposals) {
         let actionButtons = '';
         const statusLower = (p.status || '').toLowerCase().replace(/\s+/g, '_');
 
-        if (currentUserRole === 'estimator' && (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) && statusLower !== 'subcontracted' && !p.subcontractor) {
+        if (currentUserRole === 'estimator' && (statusLower === 'draft' || statusLower === 'pending_estimation' || !p.estimation) && !['approved', 'submitted_to_client', 'subcontracted'].includes(statusLower) && !p.subcontractor) {
             actionButtons += `<button class="btn btn-primary btn-sm" onclick="showEstimationModal('${p.id}', '${(p.projectName || '').replace(/'/g, "\\'")}', '${(p.estimation?.quoteNumber || '').replace(/'/g, "\\'")}')">Add Estimation &amp; Pricing</button> `;
             actionButtons += `<button class="btn btn-sm" style="background: #7c3aed; color: white; border: none;" onclick="showSubcontractorModal('${p.id}', '${(p.projectName || '').replace(/'/g, "\\'")}')">Subcontractor</button> `;
         }
 
-        if (currentUserRole === 'estimator' && (statusLower === 'estimated' || p.estimation) && (!p.pricing || !p.pricing.projectNumber)) {
+        if (currentUserRole === 'estimator' && !['approved', 'submitted_to_client'].includes(statusLower) && (statusLower === 'estimated' || p.estimation) && (!p.pricing || !p.pricing.projectNumber)) {
             actionButtons += `<button class="btn btn-success btn-sm" onclick="showCOOPricingForm('${p.id}')">Set Quote # & Pricing</button> `;
         }
 
-        if ((currentUserRole === 'director' || currentUserRole === 'coo') && (statusLower === 'pending_approval' || statusLower === 'pricing_complete' || (p.pricing && p.pricing.projectNumber && statusLower !== 'approved' && statusLower !== 'rejected' && statusLower !== 'won' && statusLower !== 'lost'))) {
+        if ((currentUserRole === 'director' || currentUserRole === 'coo') && (statusLower === 'pending_approval' || statusLower === 'pricing_complete' || (p.pricing && p.pricing.projectNumber && statusLower !== 'approved' && statusLower !== 'submitted_to_client' && statusLower !== 'rejected' && statusLower !== 'won' && statusLower !== 'lost'))) {
             actionButtons += `
                 <button class="btn btn-success btn-sm" onclick="showApproveModal('${p.id}')">Approve</button>
                 <button class="btn btn-danger btn-sm" onclick="showRejectModal('${p.id}')">Reject</button>
@@ -2919,7 +2953,7 @@ function renderProposals(proposals) {
                 <button onclick="viewProposal('${p.id}')" class="btn btn-outline btn-sm">View Details</button>
             </div>
         </div>
-    `}).join('') : '<p>No proposals found for this filter.</p>';
+    `}).join('') : (approvedSection || submittedSection ? '' : '<p>No proposals found for this filter.</p>');
 
     const filterInfo = (['director', 'coo', 'estimator'].includes(currentUserRole)) && currentProposalFilter !== 'all' ?
         `<div class="subtitle" style="color: var(--primary-blue); font-weight: 600;">Filtered: ${currentProposalFilter.replace(/_/g, ' ').toUpperCase()}</div>` :
@@ -2934,12 +2968,20 @@ function renderProposals(proposals) {
         ${createButton}
         ${approvalBannerHtml(proposals)}
         ${directorFilterButtons}
-        ${approvedSection}
-        ${submittedSection}
-        ${wonSection}
-        <div class="action-section">
-            <h3>${(['director', 'coo', 'estimator'].includes(currentUserRole)) && currentProposalFilter !== 'all' ? 'Filtered Results' : 'All Other Proposals'}</h3>
-            ${proposalsHtml}
+        <div class="proposal-tabs" role="tablist" aria-label="Proposal status">
+            <button type="button" id="proposal-tab-other" class="proposal-tab" role="tab" aria-controls="proposal-panel-other" aria-selected="${currentProposalTab === 'other'}" tabindex="${currentProposalTab === 'other' ? '0' : '-1'}" onclick="selectProposalTab('other')" onkeydown="handleProposalTabKey(event)">All Other Proposals (${otherProposalCount})</button>
+            <button type="button" id="proposal-tab-won" class="proposal-tab" role="tab" aria-controls="proposal-panel-won" aria-selected="${currentProposalTab === 'won'}" tabindex="${currentProposalTab === 'won' ? '0' : '-1'}" onclick="selectProposalTab('won')" onkeydown="handleProposalTabKey(event)">Won Proposals (${wonProposals.length})</button>
+        </div>
+        <div id="proposal-panel-other" role="tabpanel" aria-labelledby="proposal-tab-other" ${currentProposalTab !== 'other' ? 'hidden' : ''}>
+            ${approvedSection}
+            ${submittedSection}
+            <div class="action-section">
+                <h3>${(['director', 'coo', 'estimator'].includes(currentUserRole)) && currentProposalFilter !== 'all' ? 'Filtered Results' : 'All Other Proposals'}</h3>
+                ${proposalsHtml}
+            </div>
+        </div>
+        <div id="proposal-panel-won" role="tabpanel" aria-labelledby="proposal-tab-won" ${currentProposalTab !== 'won' ? 'hidden' : ''}>
+            ${wonSection || '<div class="action-section"><h3>Won Proposals</h3><p>No won proposals found for this filter.</p></div>'}
         </div>
     `;
 }
@@ -2950,6 +2992,7 @@ function renderProposals(proposals) {
 function filterProposals(filterType) {
     console.log('🔍 Filtering proposals by:', filterType);
     currentProposalFilter = filterType;
+    currentProposalTab = proposalFilterTab(filterType) || currentProposalTab;
     showProposals(); // This will re-render with the new filter
 }
         let currentFilter = 'all';  // For COO filter buttons
@@ -5739,7 +5782,12 @@ function showCreateProposalModal() {
 
                               ${p.estimation ? `
                                     <div class="form-section">
-                                        <h4>Estimation Details</h4>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1rem;">
+                                            <h4 style="margin: 0;">Estimation Details</h4>
+                                            ${currentUserRole === 'estimator' && !['approved', 'submitted_to_client', 'rejected', 'won', 'lost'].includes(statusLower) && p.allocationStatus !== 'allocated' && !p.projectCreated && !p.projectId ? `
+                                                <button class="btn btn-primary btn-sm" onclick="showEditEstimationModal('${p.id}')">✏️ Edit Estimation</button>
+                                            ` : ''}
+                                        </div>
 
                                         <p><strong>Quote Number:</strong> ${p.estimation.quoteNumber || p.pricing?.projectNumber || 'N/A'}</p>
 
@@ -5847,6 +5895,118 @@ function showCreateProposalModal() {
             }
             return false;
         }
+
+async function showEditEstimationModal(proposalId) {
+    try {
+        const response = await apiCall(`proposals?id=${encodeURIComponent(proposalId)}`);
+        if (!response || !response.success || !response.data || !response.data.estimation) {
+            throw new Error((response && response.error) || 'Failed to load estimation');
+        }
+        const estimation = response.data.estimation;
+        const breakdown = estimation.breakdown || {};
+        const existingQuoteNumber = estimation.quoteNumber || response.data.pricing?.projectNumber || response.data.pricing?.quoteNumber || '';
+        closeModal();
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal-overlay" onclick="if(event.target === this) closeModal()">
+                <div class="modal-content" style="max-width: 800px; max-height: 90vh; overflow-y: auto;">
+                    <div class="modal-header"><h2>Edit Estimation</h2><span class="close-modal" onclick="closeModal()">&times;</span></div>
+                    <form id="editEstimationForm" class="modal-form">
+                        <div class="form-section">
+                            <h4>Quote Number</h4>
+                            <div class="form-group"><label for="editEstQuoteNumber">Quote Number</label><input id="editEstQuoteNumber" class="form-control" type="text"></div>
+                            <small>Changing this also updates the quote and project number in pricing, if present.</small>
+                        </div>
+                        <div class="form-section">
+                            <h4>Manhour Breakdown</h4>
+                            <div class="est-tonnage-row">
+                                <div class="form-group"><label for="editEstTonnage">Tonnage</label><input id="editEstTonnage" class="form-control" type="number" min="0" step="any" required></div>
+                                <div class="form-group est-check"><label><input id="editEstUseTonnage" type="checkbox" style="width: 20px; height: 20px; margin: 0;"> Use Tonnage to calculate Design Hours</label></div>
+                            </div>
+                            <div class="est-grid est-grid-3">
+                                <div class="form-group"><label for="editEstDesign">Design Hours</label><input id="editEstDesign" class="form-control" type="number" min="0" step="any" required></div>
+                                <div class="form-group"><label for="editEstDetailing">Detailing Hours</label><input id="editEstDetailing" class="form-control" type="number" min="0" step="any" required></div>
+                                <div class="form-group"><label for="editEstChecking">Checking Hours</label><input id="editEstChecking" class="form-control" type="number" min="0" step="any" required></div>
+                                <div class="form-group"><label for="editEstRevision">Revision Hours</label><input id="editEstRevision" class="form-control" type="number" min="0" step="any" required></div>
+                                <div class="form-group"><label for="editEstPm">Project Management Hours</label><input id="editEstPm" class="form-control" type="number" min="0" step="any" required></div>
+                                <div class="form-group"><label for="editEstTotal">Total Hours</label><input id="editEstTotal" class="form-control" type="number" min="0" step="any" required></div>
+                            </div>
+                        </div>
+                        <div class="form-section"><h4>Services</h4><div id="editEstServices" class="service-grid"></div></div>
+                        <div class="form-group"><label for="editEstNotes">Notes</label><textarea id="editEstNotes" class="form-control" rows="3"></textarea></div>
+                        <p>Pricing amounts are unchanged by this edit.</p>
+                        <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                            <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                            <button type="submit" class="btn btn-success">Save Estimation</button>
+                        </div>
+                    </form>
+                </div>
+            </div>`);
+        const form = document.getElementById('editEstimationForm');
+        const set = (id, value) => { form.querySelector('#' + id).value = value ?? 0; };
+        form.querySelector('#editEstQuoteNumber').value = existingQuoteNumber;
+        set('editEstTonnage', estimation.tonnage ?? estimation.tonnageValue);
+        set('editEstDesign', breakdown.designHours ?? estimation.designHours);
+        set('editEstDetailing', breakdown.detailingHours ?? estimation.detailingHours);
+        set('editEstChecking', breakdown.checkingHours ?? estimation.checkingHours);
+        set('editEstRevision', breakdown.revisionHours ?? estimation.revisionHours);
+        set('editEstPm', breakdown.pmHours ?? estimation.pmHours);
+        set('editEstTotal', estimation.manhours ?? estimation.totalHours);
+        form.querySelector('#editEstNotes').value = estimation.notes || '';
+        form.querySelector('#editEstUseTonnage').checked = !!estimation.usedTonnageForDesign;
+        const selected = Array.isArray(estimation.services) ? estimation.services : [];
+        const services = ['Steel Detailing', 'Miscellaneous Steel', 'Connection Design', 'PE Stamping', 'Joist Detailing', 'As-built Drawings', 'Engineering Services', 'Rebar Detailing', 'Piping Engineering & Detailing'];
+        [...new Set([...services, ...selected])].forEach(service => {
+            const label = document.createElement('label');
+            label.className = 'service-item';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.name = 'editEstServices';
+            checkbox.value = service;
+            checkbox.checked = selected.includes(service);
+            const text = document.createElement('span');
+            text.textContent = service;
+            label.append(checkbox, text);
+            form.querySelector('#editEstServices').appendChild(label);
+        });
+        const hourIds = ['editEstDesign', 'editEstDetailing', 'editEstChecking', 'editEstRevision', 'editEstPm'];
+        hourIds.forEach(id => form.querySelector('#' + id).addEventListener('input', () => {
+            form.querySelector('#editEstTotal').value = hourIds.reduce((sum, field) => sum + (Number(form.querySelector('#' + field).value) || 0), 0);
+        }));
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const num = id => Number(form.querySelector('#' + id).value);
+            const data = {
+                manhours: num('editEstTotal'), tonnage: num('editEstTonnage'),
+                designHours: num('editEstDesign'), detailingHours: num('editEstDetailing'),
+                checkingHours: num('editEstChecking'), revisionHours: num('editEstRevision'), pmHours: num('editEstPm'),
+                usedTonnageForDesign: form.querySelector('#editEstUseTonnage').checked,
+                services: Array.from(form.querySelectorAll('input[name="editEstServices"]:checked'), input => input.value),
+                notes: form.querySelector('#editEstNotes').value
+            };
+            const quoteNumber = form.querySelector('#editEstQuoteNumber').value.trim();
+            if (!quoteNumber && existingQuoteNumber) return alert('Please enter the Quote Number.');
+            if (quoteNumber) data.quoteNumber = quoteNumber;
+            if (!data.manhours && !data.tonnage) return alert('Please enter either Manhours OR Tonnage to proceed.');
+            if (!data.services.length) return alert('Please select at least one service.');
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            try {
+                const result = await apiCall(`proposals?id=${encodeURIComponent(proposalId)}`, {
+                    method: 'PUT', body: JSON.stringify({ action: 'update_estimation', data })
+                });
+                if (!result || !result.success) throw new Error((result && result.error) || 'Failed to update estimation');
+                closeModal();
+                await viewProposal(proposalId);
+            } catch (error) {
+                alert('Error updating estimation: ' + error.message);
+                button.disabled = false;
+            }
+        });
+    } catch (error) {
+        alert('Error loading estimation: ' + error.message);
+    }
+}
+
       function showEstimationModal(id, projectName = 'N/A', existingQuoteNumber = '') {
     closeModal();
     const modalHtml = `

@@ -3339,52 +3339,52 @@ body.modal-open {
 }
 
 /* Estimation & Pricing modal: padding, section spacing, aligned rows */
-#estimationForm {
+:is(#estimationForm, #editEstimationForm) {
     padding: 1.5rem 2rem 2rem;
 }
-#estimationForm .form-section {
+:is(#estimationForm, #editEstimationForm) .form-section {
     margin-bottom: 1.75rem;
 }
-#estimationForm .form-section h4 {
+:is(#estimationForm, #editEstimationForm) .form-section h4 {
     margin: 0 0 0.9rem;
     padding-bottom: 0.4rem;
     border-bottom: 2px solid #e5e7eb;
     font-size: 1rem;
     color: var(--text-dark);
 }
-#estimationForm .est-grid {
+:is(#estimationForm, #editEstimationForm) .est-grid {
     display: grid;
     gap: 1rem 1.25rem;
     margin-bottom: 1rem;
 }
-#estimationForm .est-grid-2 { grid-template-columns: repeat(2, 1fr); }
-#estimationForm .est-grid-3 { grid-template-columns: repeat(3, 1fr); }
-#estimationForm .est-grid .form-group { margin-bottom: 0; }
-#estimationForm .est-tonnage-row {
+:is(#estimationForm, #editEstimationForm) .est-grid-2 { grid-template-columns: repeat(2, 1fr); }
+:is(#estimationForm, #editEstimationForm) .est-grid-3 { grid-template-columns: repeat(3, 1fr); }
+:is(#estimationForm, #editEstimationForm) .est-grid .form-group { margin-bottom: 0; }
+:is(#estimationForm, #editEstimationForm) .est-tonnage-row {
     display: flex;
     gap: 1.25rem;
     align-items: flex-end;
     margin-bottom: 1rem;
 }
-#estimationForm .est-tonnage-row .form-group { flex: 1; margin-bottom: 0; }
-#estimationForm .est-tonnage-row .est-check {
+:is(#estimationForm, #editEstimationForm) .est-tonnage-row .form-group { flex: 1; margin-bottom: 0; }
+:is(#estimationForm, #editEstimationForm) .est-tonnage-row .est-check {
     display: flex;
     align-items: center;
     min-height: 3.1rem;
 }
-#estimationForm .est-tonnage-row .est-check label {
+:is(#estimationForm, #editEstimationForm) .est-tonnage-row .est-check label {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     margin: 0;
     cursor: pointer;
 }
-#estimationForm .service-grid {
+:is(#estimationForm, #editEstimationForm) .service-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     gap: 0.6rem 0.9rem;
 }
-#estimationForm .service-item {
+:is(#estimationForm, #editEstimationForm) .service-item {
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -3395,14 +3395,14 @@ body.modal-open {
     font-size: 0.92rem;
     transition: border-color 0.2s, background 0.2s;
 }
-#estimationForm .service-item input { margin: 0; width: 18px; height: 18px; flex-shrink: 0; }
-#estimationForm .service-item:hover { border-color: var(--primary-blue); }
-#estimationForm .service-item.checked,
-#estimationForm .service-item:has(input:checked) {
+:is(#estimationForm, #editEstimationForm) .service-item input { margin: 0; width: 18px; height: 18px; flex-shrink: 0; }
+:is(#estimationForm, #editEstimationForm) .service-item:hover { border-color: var(--primary-blue); }
+:is(#estimationForm, #editEstimationForm) .service-item.checked,
+:is(#estimationForm, #editEstimationForm) .service-item:has(input:checked) {
     border-color: var(--primary-blue);
     background: #eff6ff;
 }
-#estimationForm textarea { font-family: inherit; }
+:is(#estimationForm, #editEstimationForm) textarea { font-family: inherit; }
 #estimationForm .upload-area {
     border: 2px dashed var(--border);
     border-radius: 12px;
@@ -3413,10 +3413,11 @@ body.modal-open {
 #estimationForm .upload-area:hover { background: #f9fafb; }
 #estimationForm .upload-area p { margin: 0.25rem 0 0; color: #4b5563; }
 @media (max-width: 700px) {
-    #estimationForm { padding: 1rem; }
-    #estimationForm .est-grid-2,
-    #estimationForm .est-grid-3 { grid-template-columns: 1fr; }
-    #estimationForm .est-tonnage-row { flex-direction: column; align-items: stretch; }
+    :is(#estimationForm, #editEstimationForm) { padding: 1rem; }
+    :is(#estimationForm, #editEstimationForm) .est-grid-2,
+    :is(#estimationForm, #editEstimationForm) .est-grid-3 { grid-template-columns: 1fr; }
+    :is(#estimationForm, #editEstimationForm) .est-tonnage-row { flex-direction: column; align-items: stretch; }
+    #editEstimationForm .service-grid { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 }
 
 .modal-body::-webkit-scrollbar {
@@ -6853,7 +6854,7 @@ body.is-ios .nav-menu {
 
 <!-- ============================================ -->
 <!-- STEP 2: ADD THESE SECTIONS BEFORE 
-    <script src="/app1.js?v=eb-tracker-v2"></script>
+    <script src="/app1.js?v=proposal-tabs-v1"></script>
     <script src="/app2.js?v=analytics-dec25"></script>
 </body> -->
 <!-- Paste these complete sections -->
@@ -7049,6 +7050,33 @@ body.is-ios .nav-menu {
     font-size: 2rem;
     font-weight: 700;
     color: var(--primary-blue);
+}
+
+.proposal-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.proposal-tab {
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--primary-blue);
+    border-radius: 8px;
+    background: white;
+    color: var(--primary-blue);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.proposal-tab[aria-selected="true"] {
+    background: var(--primary-blue);
+    color: white;
+}
+
+.proposal-tab:focus-visible {
+    outline: 3px solid var(--accent-blue);
+    outline-offset: 2px;
 }
 
 .tabs-container {
@@ -8062,7 +8090,7 @@ body.is-ios .nav-menu {
     <script src="/purchase-management-patch.js?v=purchase-projects-v3"></script>
     <script src="/purchase-projects-patch.js?v=4"></script>
     <script src="/sales-monitor-patch.js?v=18"></script>
-    <script src="/app1.js?v=eb-tracker-v2"></script>
+    <script src="/app1.js?v=proposal-tabs-v1"></script>
     <script src="/app2.js?v=analytics-dec25"></script>
     <script src="/purchase-portal-navigation.js?v=purchase-nav-v6"></script>
 </body>

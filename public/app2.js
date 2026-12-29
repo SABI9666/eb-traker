@@ -9706,6 +9706,362 @@ async function showDesignerWeeklyAnalytics() {
 }
 
 /**
+ * Leaving-date helpers: designers who have left are dropped from weekly/monthly
+ * views and downloads for periods that start after their leaving date.
+ */
+function designerActiveInPeriod(d, periodStart) {
+    return !d.leavingDate || !periodStart || d.leavingDate >= periodStart;
+}
+
+function filterDesignersForPeriods(designers, periodStarts) {
+    const starts = (periodStarts || []).filter(Boolean).sort();
+    const first = starts.length ? starts[0] : null;
+    return (designers || []).filter(d => designerActiveInPeriod(d, first));
+}
+
+function formatLeavingDate(iso) {
+    if (!iso) return '';
+    const [y, m, day] = iso.split('-');
+    return `${day}/${m}/${y}`;
+}
+
+function updateDesignerStatus(badge, leavingDate) {
+    const hasLeft = !!leavingDate && leavingDate < new Date().toISOString().slice(0, 10);
+    badge.textContent = hasLeft ? 'Left' : 'Active';
+    badge.className = `designer-status ${hasLeft ? 'designer-status-left' : 'designer-status-active'}`;
+}
+
+async function showDesignerManagement() {
+    if (!['director', 'coo', 'hr'].includes(currentUserRole)) return;
+    if (currentUserRole === 'hr') setActiveNav('nav-hr-designer-leaving-dates');
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+        <div class="page-header">
+            <h2>Designer Leaving Dates</h2>
+            <p class="subtitle">Set or clear a designer's leaving date.</p>
+        </div>
+        <button class="btn btn-primary" onclick="showDesignerWeeklyAnalytics()">Back to Analytics</button>
+        <div class="card designer-management" style="margin-top: 1rem; overflow-x: auto;">
+            <p id="designerManagementStatus" role="status">Loading designers...</p>
+            <table class="data-table">
+                <thead><tr><th>Designer</th><th>Email</th><th>Leaving Date</th><th>Status</th></tr></thead>
+                <tbody id="designerManagementRows"></tbody>
+            </table>
+        </div>`;
+    try {
+        const snapshot = await db.collection('users').where('role', '==', 'designer').get();
+        const rows = main.querySelector('#designerManagementRows');
+        const status = main.querySelector('#designerManagementStatus');
+        if (!rows || !status) return;
+        const designers = snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        status.textContent = designers.length ? '' : 'No designers found.';
+        designers.forEach(designer => {
+            const row = document.createElement('tr');
+            const name = document.createElement('td');
+            const email = document.createElement('td');
+            const dateCell = document.createElement('td');
+            const statusCell = document.createElement('td');
+            const badge = document.createElement('span');
+            const saveStatus = document.createElement('div');
+            const input = document.createElement('input');
+            name.textContent = designer.name || 'Unnamed designer';
+            email.textContent = designer.email || '';
+            input.type = 'date';
+            input.className = 'designer-date-input';
+            input.value = designer.leavingDate || '';
+            input.defaultValue = input.value;
+            input.setAttribute('aria-label', `Leaving date for ${designer.name || designer.email || 'designer'}`);
+            saveStatus.className = 'designer-save-status';
+            saveStatus.setAttribute('role', 'status');
+            updateDesignerStatus(badge, input.value);
+            input.addEventListener('change', () => saveDesignerLeavingDate(designer.uid, input, saveStatus, badge));
+            dateCell.append(input, saveStatus);
+            statusCell.appendChild(badge);
+            row.append(name, email, dateCell, statusCell);
+            rows.appendChild(row);
+        });
+    } catch (error) {
+        console.error('Failed to load designers:', error);
+        const status = main.querySelector('#designerManagementStatus');
+        if (status) status.textContent = 'Failed to load designers: ' + error.message;
+    }
+}
+
+async function showEmployeeHourlyRates() {
+    if (!['director', 'coo', 'accounts'].includes(currentUserRole)) return;
+    setActiveNav('nav-employee-hourly-rates');
+    const main = document.getElementById('mainContent');
+    main.style.display = 'block';
+    main.innerHTML = `
+        <div class="page-header">
+            <h2>Employee Management</h2>
+            <p class="subtitle">${currentUserRole === 'accounts' ? 'Manage employee hourly cost rates. Leaving dates are read-only.' : 'Manage employee hourly cost rates and leaving dates.'}</p>
+        </div>
+        ${['director', 'coo'].includes(currentUserRole) ? '<button class="btn btn-primary" onclick="showDesignerWeeklyAnalytics()">Back to Analytics</button>' : ''}
+        <div class="card employee-rate-management" style="margin-top: 1rem; overflow-x: auto;">
+            <p id="employeeRateStatus" role="status">Loading employees...</p>
+            <table class="data-table">
+                <thead><tr><th>Employee</th><th>Email</th><th>Role</th><th>Hourly Rate</th><th>Leaving Date</th><th>Employment Status</th></tr></thead>
+                <tbody id="employeeRateRows"></tbody>
+            </table>
+        </div>`;
+    try {
+        const response = await apiCall('users?includeInactive=true');
+        if (!response || !response.success || !Array.isArray(response.data)) {
+            throw new Error(response?.error || 'Failed to load employees');
+        }
+        const rows = main.querySelector('#employeeRateRows');
+        const status = main.querySelector('#employeeRateStatus');
+        if (!rows || !status) return;
+        const employees = response.data
+            .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || ''));
+        status.textContent = employees.length ? '' : 'No employees found.';
+        employees.forEach(employee => {
+            const row = document.createElement('tr');
+            const name = document.createElement('td');
+            const email = document.createElement('td');
+            const role = document.createElement('td');
+            const rateCell = document.createElement('td');
+            const dateCell = document.createElement('td');
+            const statusCell = document.createElement('td');
+            const input = document.createElement('input');
+            const saveStatus = document.createElement('div');
+            const dateInput = document.createElement('input');
+            const dateSaveStatus = document.createElement('div');
+            const badge = document.createElement('span');
+
+            name.textContent = employee.name || 'Unnamed employee';
+            email.textContent = employee.email || '';
+            role.textContent = employee.role || 'employee';
+            input.type = 'number';
+            input.className = 'employee-input employee-hourly-rate-input';
+            input.min = '0';
+            input.step = '0.01';
+            input.value = employee.hourlyRate !== undefined && employee.hourlyRate !== null ? String(employee.hourlyRate) : '';
+            input.defaultValue = input.value;
+            input.setAttribute('aria-label', `Hourly rate for ${employee.name || employee.email || 'employee'}`);
+            saveStatus.className = 'employee-save-status';
+            saveStatus.setAttribute('role', 'status');
+            dateInput.type = 'date';
+            dateInput.className = 'employee-input';
+            dateInput.value = employee.leavingDate || '';
+            dateInput.defaultValue = dateInput.value;
+            dateInput.readOnly = currentUserRole === 'accounts';
+            dateInput.setAttribute('aria-label', `Leaving date for ${employee.name || employee.email || 'employee'}`);
+            dateSaveStatus.className = 'employee-save-status';
+            dateSaveStatus.setAttribute('role', 'status');
+            updateDesignerStatus(badge, dateInput.value);
+            input.addEventListener('change', () => saveEmployeeHourlyRate(employee.uid, input, saveStatus));
+            if (!dateInput.readOnly) dateInput.addEventListener('change', () => saveDesignerLeavingDate(employee.uid, dateInput, dateSaveStatus, badge));
+            rateCell.append(input, saveStatus);
+            dateCell.append(dateInput, dateSaveStatus);
+            statusCell.appendChild(badge);
+            row.append(name, email, role, rateCell, dateCell, statusCell);
+            rows.appendChild(row);
+        });
+    } catch (error) {
+        console.error('Failed to load employees:', error);
+        const status = main.querySelector('#employeeRateStatus');
+        if (status) status.textContent = 'Failed to load employees: ' + error.message;
+    }
+}
+
+async function saveEmployeeHourlyRate(uid, input, status) {
+    const rawValue = input.value.trim();
+    const value = rawValue === '' ? null : Number(rawValue);
+    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+        status.textContent = 'Enter a valid rate of 0 or more';
+        input.value = input.defaultValue;
+        return;
+    }
+
+    input.disabled = true;
+    status.textContent = 'Saving...';
+    try {
+        const response = await apiCall(`users?uid=${encodeURIComponent(uid)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ hourlyRate: value })
+        });
+        if (!response || !response.success) throw new Error(response?.error || 'Failed to save hourly rate');
+        input.defaultValue = rawValue;
+        status.textContent = 'Saved';
+    } catch (error) {
+        console.error('Error saving employee hourly rate:', error);
+        input.value = input.defaultValue;
+        status.textContent = 'Failed to save';
+    } finally {
+        input.disabled = false;
+    }
+}
+
+async function saveDesignerLeavingDate(uid, input, status, badge) {
+    const value = input.value;
+    input.disabled = true;
+    status.textContent = 'Saving...';
+    try {
+        const response = await apiCall(`users?uid=${encodeURIComponent(uid)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ leavingDate: value || null })
+        });
+        if (!response || !response.success) throw new Error(response?.error || 'Failed to save leaving date');
+        input.defaultValue = value;
+        updateDesignerStatus(badge, value);
+        status.textContent = 'Saved';
+    } catch (error) {
+        console.error('Error saving leaving date:', error);
+        input.value = input.defaultValue;
+        status.textContent = 'Failed to save: ' + error.message;
+    } finally {
+        input.disabled = false;
+    }
+}
+
+function reportDateKey(value, description) {
+    if (value == null || value === '') return '';
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const parsed = new Date(`${value}T00:00:00Z`);
+        if (!isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value) return value;
+    } else {
+        const date = value && typeof value.toDate === 'function' ? value.toDate()
+            : value && typeof value.seconds === 'number' ? new Date(value.seconds * 1000)
+            : value && typeof value._seconds === 'number' ? new Date(value._seconds * 1000)
+            : new Date(value);
+        if (!isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+    }
+    throw new Error(`Invalid ${description}.`);
+}
+
+async function downloadDesignerDateRangeReport() {
+    const from = document.getElementById('designerReportFrom').value;
+    const to = document.getElementById('designerReportTo').value;
+    const status = document.getElementById('designerReportStatus');
+    const button = document.getElementById('designerReportDownload');
+    try {
+        if (!from || !to || reportDateKey(from, 'from date') !== from ||
+            reportDateKey(to, 'to date') !== to || from > to) {
+            throw new Error('Select a valid date range with From on or before To.');
+        }
+        if (typeof XLSX === 'undefined') throw new Error('Excel library not loaded. Please refresh the page.');
+        button.disabled = true;
+        status.textContent = 'Preparing report...';
+        const [snapshot, timesheetResponse, projectResponse] = await Promise.all([
+            db.collection('users').where('role', '==', 'designer').get(),
+            apiCall('timesheets?action=all'),
+            apiCall('projects')
+        ]);
+        if (!timesheetResponse?.success || !Array.isArray(timesheetResponse.data)) {
+            throw new Error('Could not load timesheets for the report.');
+        }
+        if (!projectResponse?.success || !Array.isArray(projectResponse.data)) {
+            throw new Error('Could not load projects for the report.');
+        }
+
+        const users = snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
+        const byUid = new Map(users.map(user => [user.uid, user]));
+        const byEmail = new Map();
+        users.forEach(user => {
+            const email = (user.email || '').trim().toLowerCase();
+            if (email) byEmail.set(email, byEmail.has(email) ? null : user);
+        });
+        const selected = users.filter(user => {
+            const leaving = reportDateKey(user.leavingDate, `leaving date for ${user.name || user.uid}`);
+            const joining = reportDateKey(user.joinDate, `join date for ${user.name || user.uid}`);
+            const accountStatus = (user.status || 'active').trim().toLowerCase();
+            const eligibleStatus = accountStatus === 'active' || (accountStatus === 'inactive' && leaving);
+            return eligibleStatus && (!leaving || leaving >= from) && (!joining || joining <= to);
+        }).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        const totals = new Map(selected.map(user => [user.uid, {
+            hours: 0, weeks: new Set(), days: new Set(), projects: new Set()
+        }]));
+        const projects = new Map(projectResponse.data.map(project => [project.id || project._id || project.projectId, project]));
+        const details = new Map();
+        let unmatched = 0;
+        timesheetResponse.data.forEach(entry => {
+            const date = reportDateKey(entry.date, 'timesheet date');
+            if (!date) throw new Error('A timesheet is missing its date.');
+            if (date < from || date > to) return;
+            const email = (entry.designerEmail || '').trim().toLowerCase();
+            const user = byUid.get(entry.designerUid) || byEmail.get(email);
+            if (!user) {
+                unmatched++;
+                return;
+            }
+            if (!totals.has(user.uid)) return;
+            if (entry.hours === null || entry.hours === undefined || entry.hours === '' || !Number.isFinite(Number(entry.hours))) {
+                throw new Error('A timesheet has invalid hours.');
+            }
+            const hours = Number(entry.hours);
+            const total = totals.get(user.uid);
+            total.hours += hours;
+            total.days.add(date);
+            const weekStart = new Date(`${date}T00:00:00Z`);
+            weekStart.setUTCDate(weekStart.getUTCDate() - (weekStart.getUTCDay() + 6) % 7);
+            total.weeks.add(weekStart.toISOString().slice(0, 10));
+            if (entry.projectId) total.projects.add(entry.projectId);
+            const projectId = entry.projectId || 'UNKNOWN';
+            const key = JSON.stringify([user.uid, projectId]);
+            if (!details.has(key)) {
+                const project = projects.get(projectId) || {};
+                details.set(key, {
+                    name: user.name || entry.designerName || '',
+                    email: user.email || entry.designerEmail || '',
+                    number: project.projectNumber || entry.projectCode || project.projectCode || '',
+                    project: project.projectName || entry.projectName || 'Unknown',
+                    client: project.clientCompany || '',
+                    section: project.projectSection || '',
+                    hours: 0
+                });
+            }
+            details.get(key).hours += hours;
+        });
+
+        const roundHours = hours => Math.round((hours + Number.EPSILON) * 100) / 100;
+        const summaryData = [
+            ['Designer Hours Report'], [`From: ${from}`, `To: ${to}`],
+            ['#', 'Name', 'Email', 'Total Hours', 'Weeks Active', 'Avg/Week', 'Avg/Day', 'Projects', 'Days Worked']
+        ];
+        selected.forEach((user, index) => {
+            const total = totals.get(user.uid);
+            summaryData.push([
+                index + 1, user.name || '', user.email || '', roundHours(total.hours),
+                total.weeks.size, total.weeks.size ? roundHours(total.hours / total.weeks.size) : 0,
+                total.days.size ? roundHours(total.hours / total.days.size) : 0,
+                total.projects.size, total.days.size
+            ]);
+        });
+        summaryData.push(['TOTAL', '', '', roundHours([...totals.values()].reduce((sum, total) => sum + total.hours, 0))]);
+        const detailData = [
+            ['Project Details'], [`From: ${from}`, `To: ${to}`],
+            ['Designer', 'Email', 'Project Number', 'Project Name', 'Client', 'Section', 'Hours']
+        ];
+        [...details.values()].sort((a, b) => a.name.localeCompare(b.name) || a.project.localeCompare(b.project))
+            .forEach(item => detailData.push([item.name, item.email, item.number, item.project, item.client, item.section, roundHours(item.hours)]));
+        if (unmatched) {
+            const warning = `${unmatched} timesheet entries could not be matched to a designer and were excluded.`;
+            summaryData.push([], [warning]);
+            detailData.push([], [warning]);
+        }
+        const workbook = XLSX.utils.book_new();
+        const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+        summarySheet['!cols'] = [{ wch: 5 }, { wch: 25 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 12 }];
+        const detailSheet = XLSX.utils.aoa_to_sheet(detailData);
+        detailSheet['!cols'] = [{ wch: 28 }, { wch: 34 }, { wch: 18 }, { wch: 32 }, { wch: 25 }, { wch: 18 }, { wch: 12 }];
+        XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+        XLSX.utils.book_append_sheet(workbook, detailSheet, 'Project Details');
+        XLSX.writeFile(workbook, `Designer_Hours_${from}_to_${to}.xlsx`);
+        status.textContent = unmatched
+            ? `Report downloaded. ${unmatched} unmatched timesheet entries were excluded.`
+            : 'Report downloaded.';
+    } catch (error) {
+        console.error('Failed to generate date-range report:', error);
+        status.textContent = 'Report failed: ' + error.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/**
  * Render Director/HR Analytics Dashboard
  */
 function renderDesignerAnalyticsDashboard(designers, weeklyTotals, monthlyTotals, summary, projectReport, allMonthKeys) {
@@ -9728,7 +10084,7 @@ function renderDesignerAnalyticsDashboard(designers, weeklyTotals, monthlyTotals
             </div>
             <div class="stat-card" style="border-top-color: #8b5cf6;">
                 <div class="stat-number" style="color: #8b5cf6;">${summary.totalDesigners}</div>
-                <div class="stat-label">Total Designers</div>
+                <div class="stat-label">Active Designers${summary.leftDesigners ? ' (' + summary.leftDesigners + ' left)' : ''}</div>
             </div>
             <div class="stat-card" style="border-top-color: var(--warning);">
                 <div class="stat-number" style="color: var(--warning);">${summary.avgHoursPerDesigner.toFixed(1)}h</div>
@@ -9738,13 +10094,35 @@ function renderDesignerAnalyticsDashboard(designers, weeklyTotals, monthlyTotals
 
         <!-- Export Buttons -->
         <div style="margin: 2rem 0; display: flex; gap: 1rem; justify-content: flex-end; flex-wrap: wrap;">
-            <button onclick="downloadDesignerWeeklyExcel()" class="btn btn-primary">
+            ${['director', 'coo', 'accounts'].includes(currentUserRole) ? '<button onclick="showEmployeeHourlyRates()" class="btn btn-primary">Employee Management</button>' : ''}
+            ${['director', 'coo', 'accounts'].includes(currentUserRole) ? '<button onclick="showProjectHoursReportModal()" class="btn btn-primary">Profit/Loss Report</button>' : ''}
+            <button type="button" onclick="document.getElementById('designerReportDialog').showModal()" class="btn btn-success">Download Date Range Report</button>
+            <button onclick="downloadDesignerWeeklyExcel()" class="btn btn-primary" hidden style="display: none;">
                 Download Weekly Report
             </button>
-            <button onclick="downloadDesignerMonthlyExcel()" class="btn btn-success">
+            <button onclick="downloadDesignerMonthlyExcel()" class="btn btn-success" hidden style="display: none;">
                 Download Monthly Report
             </button>
         </div>
+        <dialog id="designerReportDialog" class="designer-report-dialog" aria-labelledby="designerReportTitle" onkeydown="if(event.key === 'Escape') { event.stopPropagation(); this.close(); }">
+            <form onsubmit="event.preventDefault(); downloadDesignerDateRangeReport()">
+                <h3 id="designerReportTitle">Download Date Range Report</h3>
+                <p>Select the first and last dates. The report includes designers active during any part of the range.</p>
+                <div class="designer-report-fields">
+                    <label for="designerReportFrom">From
+                        <input id="designerReportFrom" type="date" class="designer-report-date" autofocus>
+                    </label>
+                    <label for="designerReportTo">To
+                        <input id="designerReportTo" type="date" class="designer-report-date">
+                    </label>
+                </div>
+                <p id="designerReportStatus" role="status" aria-live="polite"></p>
+                <div class="designer-report-actions">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('designerReportDialog').close()">Cancel</button>
+                    <button id="designerReportDownload" type="submit" class="btn btn-success">Download Report</button>
+                </div>
+            </form>
+        </dialog>
 
         <!-- Tabs -->
         <div class="card" style="margin-bottom: 2rem; padding: 0;">
@@ -9983,6 +10361,254 @@ function renderProjectMonthlyReport(projectReport, allMonthKeys) {
 window.toggleProjReport = toggleProjReport;
 window.expandAllProjReports = expandAllProjReports;
 
+function showProjectHoursReportModal() {
+    if (document.getElementById('projectHoursReportModal')) return;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const today = `${month}-${String(now.getDate()).padStart(2, '0')}`;
+    const modal = document.createElement('div');
+    modal.id = 'projectHoursReportModal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="projectHoursReportTitle" style="max-width: 460px;">
+            <div class="modal-header"><h2 id="projectHoursReportTitle">Project Hours P/L Report</h2></div>
+            <form onsubmit="submitProjectHoursReport(event)">
+                <div class="modal-body">
+                    <label for="projectHoursReportFrom">From</label>
+                    <input id="projectHoursReportFrom" class="form-control" type="date" value="${month}-01" required>
+                    <label for="projectHoursReportTo">To</label>
+                    <input id="projectHoursReportTo" class="form-control" type="date" value="${today}" required>
+                    <p>Projects with hours in the selected dates are shown. Profit/loss uses the lifetime P.O. value and lifetime employee costs.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="closeProjectHoursReportModal()">Cancel</button>
+                    <button id="projectHoursReportDownload" type="submit" class="btn btn-primary">Download</button>
+                </div>
+            </form>
+        </div>`;
+    document.body.appendChild(modal);
+    document.getElementById('projectHoursReportFrom').focus();
+}
+
+function closeProjectHoursReportModal() {
+    document.getElementById('projectHoursReportModal')?.remove();
+}
+
+async function submitProjectHoursReport(event) {
+    event.preventDefault();
+    const button = document.getElementById('projectHoursReportDownload');
+    const from = document.getElementById('projectHoursReportFrom').value;
+    const to = document.getElementById('projectHoursReportTo').value;
+    button.disabled = true;
+    try {
+        if (await downloadProjectHoursVarianceReport(from, to)) closeProjectHoursReportModal();
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function downloadProjectHoursVarianceReport(from, to) {
+    try {
+        if (!from || !to || reportDateKey(from, 'from date') !== from ||
+            reportDateKey(to, 'to date') !== to || from > to) {
+            throw new Error('Select a valid date range with From on or before To.');
+        }
+        if (typeof XLSX === 'undefined') throw new Error('Excel library not loaded. Please refresh the page.');
+        const report = await apiCall(`timesheets?action=designer_weekly_report&reportFrom=${encodeURIComponent(from)}&reportTo=${encodeURIComponent(to)}`);
+        if (!report?.success || !Array.isArray(report.data?.projectReport)) {
+            throw new Error(report?.error || 'Failed to load project report data.');
+        }
+        if (report.data.reportRange?.from !== from || report.data.reportRange?.to !== to) {
+            throw new Error('The backend does not support date-range reports. Restart the local backend with the latest code.');
+        }
+        const projects = report.data.projectReport.filter(project => project.selectedRangeHours !== undefined);
+        if (!projects.length) throw new Error('No project hours found for the selected date range.');
+
+        const includeCosts = ['director', 'coo', 'accounts'].includes(currentUserRole);
+        const usersByUid = new Map();
+        const usersByEmail = new Map();
+        if (includeCosts) {
+            const response = await apiCall('users?includeInactive=true');
+            if (!response?.success || !Array.isArray(response.data)) {
+                throw new Error(response?.error || 'Failed to load employee hourly rates.');
+            }
+            response.data.forEach(user => {
+                if (user.uid) usersByUid.set(user.uid, user);
+                const email = String(user.email || '').trim().toLowerCase();
+                if (email) usersByEmail.set(email, usersByEmail.has(email) ? null : user);
+            });
+        }
+
+        const fxRates = new Map();
+        const needsFxRates = includeCosts && projects.some(project => {
+            const value = project.poValue;
+            const currency = typeof project.poCurrency === 'string' ? project.poCurrency.trim().toUpperCase() : '';
+            return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) &&
+                Number.isFinite(Number(value)) && Number(value) >= 0 && currency && currency !== 'INR';
+        });
+        if (needsFxRates) {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            try {
+                const response = await fetch('https://api.frankfurter.dev/v2/rates?base=INR', { signal: controller.signal });
+                if (!response.ok) throw new Error(`Exchange rate service returned HTTP ${response.status}.`);
+                const rates = await response.json();
+                if (!Array.isArray(rates)) throw new Error('Invalid exchange rate response.');
+                rates.forEach(item => {
+                    if (item?.base !== 'INR' || typeof item.quote !== 'string' ||
+                        typeof item.rate !== 'number' || !Number.isFinite(item.rate) || item.rate <= 0 ||
+                        typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return;
+                    const date = new Date(`${item.date}T00:00:00Z`);
+                    if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== item.date) return;
+                    fxRates.set(item.quote, { rate: 1 / item.rate, date: item.date });
+                });
+            } catch (error) {
+                throw new Error('Could not load reference exchange rates: ' + error.message);
+            } finally {
+                clearTimeout(timeout);
+            }
+        }
+
+        const summary = [
+            ['Project Hours Profit / Loss Report'],
+            [includeCosts ? 'Lifetime profit/loss is P.O. value in INR minus lifetime employee costs only; other costs are excluded. All employee hours use current INR hourly rates. Unknown costs are blank; see the Warning column. INR conversions use latest available Frankfurter reference rates (frankfurter.dev), inverted from INR-based quotes; rates are approximate, not live quotes.' : 'Hours only; not financial profit or loss. Allocated and lifetime spent hours are project totals.'],
+            [`From: ${from} | To: ${to} | Generated: ${new Date().toLocaleString()}`],
+            [],
+            ['Project Number', 'Project', 'Client', 'Section', 'Design Lead', 'Allocated Hours (Lifetime)', 'Spent Hours (Lifetime)', 'Spent Hours (Period)', 'Designers (Period)',
+                ...(includeCosts ? ['P.O. Value (INR)', 'Spent Amount (Period)', 'Employee Cost (Lifetime, INR)', 'Profit/Loss (Lifetime, INR)', 'Warning'] : [])]
+        ];
+        const details = [
+            ['Project Designer Hours'],
+            [`From: ${from} | To: ${to}. ${includeCosts ? 'Costs use current employee hourly rates. Unknown costs are blank; see the Warning column.' : 'Hours only.'}`],
+            [],
+            ['Project Number', 'Project', 'Designer', 'Email', 'Hours Spent (Period)', 'Share of Period (%)',
+                ...(includeCosts ? ['Hourly Rate', 'Spent Amount (Period)', 'Warning'] : [])]
+        ];
+        const roundHours = value => Math.round((value + Number.EPSILON) * 100) / 100;
+        const getDesignerRate = designer => {
+            const email = String(designer.email || '').trim().toLowerCase();
+            const user = usersByUid.get(designer.uid) || usersByEmail.get(email);
+            const rawRate = user?.hourlyRate;
+            return typeof rawRate === 'number' || (typeof rawRate === 'string' && rawRate.trim() !== '')
+                ? Number(rawRate) : NaN;
+        };
+        projects.forEach(project => {
+            const lifetimeSpent = Number(project.totalHours);
+            const spent = Number(project.selectedRangeHours);
+            const allocated = project.maxAllocatedHours == null ? 0 : Number(project.maxAllocatedHours);
+            if (project.totalHours == null || project.totalHours === '' || !Number.isFinite(spent) ||
+                !Number.isFinite(lifetimeSpent) || project.selectedRangeHours == null || project.selectedRangeHours === '' ||
+                !Number.isFinite(allocated) || allocated < 0 || !Array.isArray(project.designers)) {
+                throw new Error('Invalid hours or designer data in the project report.');
+            }
+            const hasAllocation = allocated > 0;
+            const number = project.projectNumber ?? '';
+            let totalAmount = 0;
+            let missingRates = 0;
+            let designerHours = 0;
+            const rangeDesigners = project.designers.filter(designer => designer.selectedRangeHours !== undefined);
+            rangeDesigners.forEach(designer => {
+                const hours = Number(designer.selectedRangeHours);
+                if (designer.selectedRangeHours == null || designer.selectedRangeHours === '' || !Number.isFinite(hours)) {
+                    throw new Error('Invalid designer hours in the project report.');
+                }
+                designerHours += hours;
+                let costColumns = [];
+                if (includeCosts) {
+                    const rate = getDesignerRate(designer);
+                    if (!Number.isFinite(rate) || rate < 0) {
+                        if (hours !== 0) missingRates++;
+                        costColumns = ['', hours === 0 ? 0 : '', hours === 0 ? '' : 'Hourly rate unavailable'];
+                    } else {
+                        const amount = roundHours(hours * rate);
+                        if (!Number.isFinite(amount)) throw new Error('Employee cost is too large to calculate.');
+                        totalAmount += amount;
+                        if (!Number.isFinite(totalAmount)) throw new Error('Project cost is too large to calculate.');
+                        costColumns = [rate, amount, ''];
+                    }
+                }
+                details.push([
+                    number, project.projectName || '', designer.name || '', designer.email || '',
+                    hours, spent ? roundHours(hours / spent * 100) : 0, ...costColumns
+                ]);
+            });
+            const incompleteHours = Math.abs(designerHours - spent) > (rangeDesigners.length + 1) * 0.005 + 1e-8;
+            const rawPo = project.poValue;
+            const poValue = typeof rawPo === 'number' || (typeof rawPo === 'string' && rawPo.trim() !== '')
+                ? Number(rawPo) : NaN;
+            const poCurrency = typeof project.poCurrency === 'string' ? project.poCurrency.trim().toUpperCase() : '';
+            const poStatus = rawPo == null || rawPo === '' ? 'P.O. value unavailable'
+                : !Number.isFinite(poValue) || poValue < 0 ? 'Invalid P.O. value'
+                    : !poCurrency ? 'P.O. currency unavailable' : 'Complete';
+            const fx = poStatus === 'Complete'
+                ? (poCurrency === 'INR' ? { rate: 1, date: '' } : fxRates.get(poCurrency))
+                : null;
+            const converted = fx ? poValue * fx.rate : NaN;
+            if (fx && !Number.isFinite(converted)) throw new Error('Converted P.O. value is too large to calculate.');
+            const conversionStatus = poStatus !== 'Complete' ? poStatus : fx ? 'Complete' : `Exchange rate unavailable for ${poCurrency}`;
+            let lifetimeAmount = 0;
+            let lifetimeDesignerHours = 0;
+            let lifetimeMissingRates = 0;
+            if (includeCosts) {
+                project.designers.forEach(designer => {
+                    const hours = Number(designer.totalHours);
+                    if (designer.totalHours == null || designer.totalHours === '' || !Number.isFinite(hours)) {
+                        throw new Error('Invalid lifetime designer hours in the project report.');
+                    }
+                    lifetimeDesignerHours += hours;
+                    const rate = getDesignerRate(designer);
+                    if (!Number.isFinite(rate) || rate < 0) {
+                        if (hours !== 0) lifetimeMissingRates++;
+                    } else {
+                        const amount = roundHours(hours * rate);
+                        if (!Number.isFinite(amount)) throw new Error('Employee cost is too large to calculate.');
+                        lifetimeAmount += amount;
+                        if (!Number.isFinite(lifetimeAmount)) throw new Error('Project cost is too large to calculate.');
+                    }
+                });
+            }
+            const incompleteLifetimeHours = Math.abs(lifetimeDesignerHours - lifetimeSpent) > (project.designers.length + 1) * 0.005 + 1e-8;
+            const lifetimeCostStatus = incompleteLifetimeHours ? 'Incomplete designer hours'
+                : lifetimeMissingRates ? `Missing rates: ${lifetimeMissingRates}` : 'Complete';
+            const warnings = [];
+            if (conversionStatus !== 'Complete') warnings.push(conversionStatus);
+            if (incompleteHours) warnings.push('Period cost: Incomplete designer hours');
+            if (missingRates) warnings.push(`Period cost: Missing rates: ${missingRates}`);
+            if (incompleteLifetimeHours) warnings.push('Lifetime cost: Incomplete designer hours');
+            if (lifetimeMissingRates) warnings.push(`Lifetime cost: Missing rates: ${lifetimeMissingRates}`);
+            const lifetimeCost = roundHours(lifetimeAmount);
+            const profit = fx && lifetimeCostStatus === 'Complete' ? roundHours(roundHours(converted) - lifetimeCost) : null;
+            if (profit !== null && !Number.isFinite(profit)) throw new Error('Project profit/loss is too large to calculate.');
+            summary.push([
+                number, project.projectName || '', project.clientCompany || '', project.projectSection || '',
+                project.designLeadName || '', hasAllocation ? allocated : '', lifetimeSpent, spent, rangeDesigners.length,
+                ...(includeCosts ? [
+                    fx ? roundHours(converted) : '',
+                    incompleteHours || missingRates ? '' : roundHours(totalAmount),
+                    lifetimeCostStatus === 'Complete' ? lifetimeCost : '', profit ?? '', warnings.join('; ')
+                ] : [])
+            ]);
+        });
+
+        const workbook = XLSX.utils.book_new();
+        const summarySheet = XLSX.utils.aoa_to_sheet(summary);
+        summarySheet['!cols'] = [{ wch: 18 }, { wch: 34 }, { wch: 28 }, { wch: 18 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 22 }, { wch: 20 }];
+        if (includeCosts) summarySheet['!cols'].push({ wch: 20 }, { wch: 18 }, { wch: 28 }, { wch: 29 }, { wch: 60 });
+        const detailSheet = XLSX.utils.aoa_to_sheet(details);
+        detailSheet['!cols'] = [{ wch: 18 }, { wch: 34 }, { wch: 28 }, { wch: 34 }, { wch: 16 }, { wch: 22 }];
+        if (includeCosts) detailSheet['!cols'].push({ wch: 16 }, { wch: 18 }, { wch: 32 });
+        XLSX.utils.book_append_sheet(workbook, summarySheet, 'Project Summary');
+        XLSX.utils.book_append_sheet(workbook, detailSheet, 'Designer Details');
+        XLSX.writeFile(workbook, `Project_Hours_Profit_Loss_${from}_to_${to}.xlsx`);
+        return true;
+    } catch (error) {
+        console.error('Failed to generate project hours report:', error);
+        alert('Could not generate project hours report: ' + error.message);
+        return false;
+    }
+}
+window.downloadProjectHoursVarianceReport = downloadProjectHoursVarianceReport;
+
 /**
  * Render All Designers Summary Table
  */
@@ -10042,7 +10668,7 @@ function renderWeeklyMatrix(designers, weeklyTotals) {
     
     const headers = weeklyTotals.map(w => `<th style="min-width: 85px; text-align: center; font-size: 0.85rem;">${w.weekLabel}</th>`).join('');
     
-    const rows = designers.slice(0, 20).map(d => {
+    const rows = filterDesignersForPeriods(designers, weeklyTotals.map(w => w.week)).slice(0, 20).map(d => {
         const cells = weeklyTotals.map(w => {
             const hrs = d.weeklyHours?.[w.week] || 0;
             const color = hrs > 45 ? 'var(--danger)' : hrs > 35 ? 'var(--warning)' : hrs > 0 ? 'var(--success)' : 'var(--text-light)';
@@ -10093,7 +10719,7 @@ function renderMonthlyMatrix(designers, monthlyTotals) {
     
     const headers = monthlyTotals.map(m => `<th style="min-width: 100px; text-align: center; font-size: 0.85rem;">${m.monthLabel}</th>`).join('');
     
-    const rows = designers.slice(0, 20).map(d => {
+    const rows = filterDesignersForPeriods(designers, monthlyTotals.map(m => m.month)).slice(0, 20).map(d => {
         const cells = monthlyTotals.map(m => {
             const hrs = d.monthlyHours?.[m.month] || 0;
             const color = hrs > 180 ? 'var(--danger)' : hrs > 140 ? 'var(--warning)' : hrs > 0 ? 'var(--success)' : 'var(--text-light)';
@@ -10271,9 +10897,9 @@ async function downloadDesignerWeeklyExcel() {
         ws1['!cols'] = [{ wch: 5 }, { wch: 25 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 12 }];
         XLSX.utils.book_append_sheet(wb, ws1, 'Designer Summary');
         
-        // Sheet 2: Weekly Breakdown
+        // Sheet 2: Weekly Breakdown (designers who left before the first week are excluded)
         const weeklyData = [['Weekly Hours Breakdown'], [''], ['Designer', ...weeklyTotals.map(w => w.weekLabel), 'Average']];
-        designers.forEach(d => {
+        filterDesignersForPeriods(designers, weeklyTotals.map(w => w.week)).forEach(d => {
             const row = [d.name];
             weeklyTotals.forEach(w => row.push(d.weeklyHours?.[w.week] || 0));
             row.push(d.avgWeeklyHours);
@@ -10309,7 +10935,7 @@ async function downloadDesignerMonthlyExcel() {
         const wb = XLSX.utils.book_new();
         
         const monthlyData = [['Designer Monthly Hours Report'], ['Generated: ' + new Date().toLocaleString()], [''], ['Designer', ...monthlyTotals.map(m => m.monthLabel), 'Total']];
-        designers.forEach(d => {
+        filterDesignersForPeriods(designers, monthlyTotals.map(m => m.month)).forEach(d => {
             const row = [d.name];
             monthlyTotals.forEach(m => row.push(d.monthlyHours?.[m.month] || 0));
             row.push(d.totalHours);
@@ -10806,6 +11432,14 @@ async function downloadMyAnalyticsExcel() {
 
 // Expose analytics functions to window for onclick handlers
 window.showDesignerWeeklyAnalytics = showDesignerWeeklyAnalytics;
+window.showDesignerManagement = showDesignerManagement;
+window.showEmployeeHourlyRates = showEmployeeHourlyRates;
+window.showProjectHoursReportModal = showProjectHoursReportModal;
+window.saveEmployeeHourlyRate = saveEmployeeHourlyRate;
+window.downloadDesignerDateRangeReport = downloadDesignerDateRangeReport;
+window.designerActiveInPeriod = designerActiveInPeriod;
+window.filterDesignersForPeriods = filterDesignersForPeriods;
+window.formatLeavingDate = formatLeavingDate;
 window.showMyAnalytics = showMyAnalytics;
 window.showAnalyticsTab = showAnalyticsTab;
 window.showMyAnalyticsTab = showMyAnalyticsTab;

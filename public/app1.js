@@ -46,7 +46,8 @@
         // Backend migrated from Render to Google Cloud Run (always-warm, same
         // network as Firebase). Old Render URL kept for reference:
         // https://eb-backend-rxu6.onrender.com
-        const API_BASE = 'https://west-epcm-backend-854824137821.us-central1.run.app';
+        // const API_BASE = 'https://west-epcm-backend-854824137821.us-central1.run.app';
+        const API_BASE = 'http://localhost:3000';
 
 
         console.log('🔧 Backend URL configured:', API_BASE);
@@ -1549,6 +1550,7 @@
             setDisplay('pettyCashNavItem', ['accounts', 'coo', 'director'].includes(roleForCheck));
             setDisplay('hrPettyCashNavItem', isHR);
             setDisplay('poTrackerNavItem', ['accounts', 'coo', 'director'].includes(roleForCheck));
+            setDisplay('employeeHourlyRatesNavItem', ['accounts', 'coo', 'director'].includes(roleForCheck));
             setDisplay('hrPoTrackerNavItem', isHR);
             setDisplay('executiveMonitoringNavItem', isManagement && !isHR && !isDC); // Executive Dashboard ENABLED for COO & Director
             setDisplay('timeRequestsNavItem', isManagement && !isHR && !isDC);
@@ -1559,6 +1561,7 @@
             // HR Specific - Show HR Announcements and Leave Approval menus
             setDisplay('hrAnnouncementsNavItem', isHR);
             setDisplay('hrLeaveReportsNavItem', isHR); // Leave Reports - HR Only
+            setDisplay('hrDesignerLeavingDatesNavItem', isHR);
             setDisplay('hrScreeningNavItem', (isHR || ['coo', 'director'].includes(roleForCheck)) && !isDC); // HR Screening
             
             // Hide Activities from HR, DC, and IT (they have their own dashboards)

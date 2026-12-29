@@ -136,6 +136,11 @@
             }
 
             var monthLabel = isAllMonths ? 'All Months' : monthsToInclude[0].monthLabel;
+            // Designers who left before the first selected month are excluded
+            var reportDesigners = designers.filter(function (d) {
+                var first = monthsToInclude.map(function (m) { return m.month; }).sort()[0];
+                return !d.leavingDate || d.leavingDate >= first;
+            });
             var wb = XLSX.utils.book_new();
 
             // ---- Sheet 1: Summary (Designer x Month) ----
@@ -154,7 +159,7 @@
                 summaryHeader
             ];
 
-            designers.forEach(function (d) {
+            reportDesigners.forEach(function (d) {
                 var row = [d.name];
                 var rowTotal = 0;
                 monthsToInclude.forEach(function (m) {
@@ -194,7 +199,7 @@
                 detailsHeader
             ];
 
-            designers.forEach(function (d) {
+            reportDesigners.forEach(function (d) {
                 var rows = [];
                 projectReport.forEach(function (p) {
                     var pd = (p.designers || []).find(function (x) {
